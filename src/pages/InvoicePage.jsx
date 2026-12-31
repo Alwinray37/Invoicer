@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/convex'
 import { generateInvoicePDF } from '../lib/generatePDF'
 import NotFound from './NotFound'
 import { format } from 'date-fns'
+import { formatDate } from '../lib/dates'
 
 export default function InvoicePage() {
   const { jobId, invoiceId } = useParams()
@@ -267,8 +268,8 @@ export default function InvoicePage() {
                 <span className={`tag tag-${invoice.status} text-sm px-3 py-1`}>{invoice.status}</span>
               </div>
               <p className="text-sm text-muted font-mono">
-                Issued {format(new Date(invoice.issued_date), 'MMMM d, yyyy')}
-                {invoice.due_date && ` · Due ${format(new Date(invoice.due_date), 'MMMM d, yyyy')}`}
+                Issued {formatDate(invoice.issued_date, 'MMMM d, yyyy')}
+                {invoice.due_date && ` · Due ${formatDate(invoice.due_date, 'MMMM d, yyyy')}`}
               </p>
             </div>
             <div className="text-right">
@@ -297,7 +298,7 @@ export default function InvoicePage() {
               <div className="space-y-0 divide-y divide-border">
                 {workItems.map(item => (
                   <div key={item._id} className="flex items-center gap-3 py-3 group">
-                    <span className="text-xs font-mono text-muted w-20 shrink-0">{format(new Date(item.date + 'T00:00:00'), 'MMM d')}</span>
+                    <span className="text-xs font-mono text-muted w-20 shrink-0">{formatDate(item.date, 'MMM d')}</span>
                     <span className="text-sm flex-1">{item.description}</span>
                     <span className="text-xs font-mono text-muted">
                       {Number(item.hours || 0) > 0
@@ -327,7 +328,7 @@ export default function InvoicePage() {
                 <div className="divide-y divide-border">
                   {payments.map(p => (
                     <div key={p._id} className="flex items-center gap-3 py-3 group">
-                      <span className="text-xs font-mono text-muted w-20 shrink-0">{format(new Date(p.date + 'T00:00:00'), 'MMM d, yyyy')}</span>
+                      <span className="text-xs font-mono text-muted w-20 shrink-0">{formatDate(p.date)}</span>
                       <span className="text-sm flex-1 text-muted">{p.note || '—'}</span>
                       <span className="font-mono font-medium text-sm text-green-700">+{job.currency} {Number(p.amount).toFixed(2)}</span>
                       <button

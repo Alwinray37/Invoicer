@@ -5,6 +5,7 @@ import { api } from '../../convex/_generated/api'
 import { errorMessage } from '../lib/convex'
 import NotFound from './NotFound'
 import { format } from 'date-fns'
+import { formatDate } from '../lib/dates'
 
 function DescriptionTextarea({ value, onChange, placeholder, required, className }) {
   const [focused, setFocused] = useState(false)
@@ -398,7 +399,7 @@ export default function JobDashboard() {
               ) : workItems.map(item => (
                 <div key={item._id} className="card py-3.5 px-4 flex items-start gap-4 group">
                   <div className="text-xs font-mono text-muted w-24 shrink-0 pt-0.5">
-                    {format(new Date(item.date + 'T00:00:00'), 'MMM d, yyyy')}
+                    {formatDate(item.date)}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-body whitespace-pre-wrap break-words">{item.description}</p>
@@ -455,7 +456,7 @@ export default function JobDashboard() {
                       <span className={`tag tag-${inv.status}`}>{inv.status}</span>
                     </div>
                     <p className="text-xs text-muted font-mono">
-                      Issued {format(new Date(inv.issued_date), 'MMM d, yyyy')}
+                      Issued {formatDate(inv.issued_date)}
                       {getBillingType() === 'hourly' && inv.total_hours != null && ` · ${Number(inv.total_hours).toFixed(1)} hrs`}
                     </p>
                   </div>
@@ -692,7 +693,7 @@ export default function JobDashboard() {
                         )}
                         className="rounded"
                       />
-                      <span className="text-xs font-mono text-muted w-20 shrink-0">{format(new Date(item.date + 'T00:00:00'), 'MMM d')}</span>
+                      <span className="text-xs font-mono text-muted w-20 shrink-0">{formatDate(item.date, 'MMM d')}</span>
                       <span className="text-sm flex-1 truncate">{item.description}</span>
                       <span className="text-xs font-mono text-muted">
                         {Number(item.hours || 0) > 0

@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { format } from 'date-fns'
+import { formatDate } from './dates'
 
 export function generateInvoicePDF({ invoice, job, workItems, payments }) {
   // jsPDF works like a drawing canvas: text, shapes, and tables are placed
@@ -28,9 +28,9 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
 
   // Issued / Due dates top-right
   doc.setFontSize(9)
-  doc.text(`Issued: ${format(new Date(invoice.issued_date), 'MMM d, yyyy')}`, pageW - 14, 18, { align: 'right' })
+  doc.text(`Issued: ${formatDate(invoice.issued_date)}`, pageW - 14, 18, { align: 'right' })
   if (invoice.due_date) {
-    doc.text(`Due: ${format(new Date(invoice.due_date), 'MMM d, yyyy')}`, pageW - 14, 26, { align: 'right' })
+    doc.text(`Due: ${formatDate(invoice.due_date)}`, pageW - 14, 26, { align: 'right' })
   }
 
   // ── From / To block ─────────────────────────────────────
@@ -74,12 +74,12 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
 
   const tableBody = billingType === 'flat'
     ? workItems.map(item => [
-        format(new Date(item.date), 'MMM d, yyyy'),
+        formatDate(item.date),
         item.description,
         `${job.currency || 'USD'} ${Number(item.amount ?? item.hours).toFixed(2)}`,
       ])
     : workItems.map(item => [
-        format(new Date(item.date), 'MMM d, yyyy'),
+        formatDate(item.date),
         item.description,
         Number(item.hours || 0) > 0 ? Number(item.hours).toFixed(2) : '—',
         Number(item.hours || 0) > 0 ? `${Number(job.hourly_rate).toFixed(2)}` : '—',
@@ -133,7 +133,7 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
       startY: afterTable + 4,
       head: [['Date', 'Note', 'Amount']],
       body: payments.map(p => [
-        format(new Date(p.date), 'MMM d, yyyy'),
+        formatDate(p.date),
         p.note || '—',
         `${job.currency || 'USD'} ${Number(p.amount).toFixed(2)}`,
       ]),

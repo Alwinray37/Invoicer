@@ -37,6 +37,7 @@ scripts/
 src/
 ├── lib/
 │   ├── convex.js             # Convex client + error messages
+│   ├── dates.js              # Shows saved dates without shifting the day
 │   └── generatePDF.js        # PDF invoice generation logic
 ├── pages/
 │   ├── AuthPage.jsx          # Clerk sign in / sign up
