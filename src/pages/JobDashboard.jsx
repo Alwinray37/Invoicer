@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { useMutation, useQuery } from 'convex/react'
+import { api } from '../../convex/_generated/api'
+import { errorMessage } from '../lib/convex'
+import NotFound from './NotFound'
 import { format } from 'date-fns'
 
 function DescriptionTextarea({ value, onChange, placeholder, required, className }) {
@@ -28,10 +31,20 @@ export default function JobDashboard() {
   const { jobId } = useParams()
   const navigate = useNavigate()
   const emptyJobForm = { billing_type: 'hourly', hourly_rate: '' }
-  const [job, setJob] = useState(null)
-  const [workItems, setWorkItems] = useState([])
-  const [invoices, setInvoices] = useState([])
-  const [payments, setPayments] = useState([])
+
+  // Live query: undefined while loading, null if the job isn't ours. It updates
+  // itself after every change, so nothing here needs to refetch.
+  const data = useQuery(api.jobs.dashboard, { jobId })
+  const job = data?.job
+  const workItems = data?.workItems ?? []
+  const invoices = data?.invoices ?? []
+
+  const updateSettings = useMutation(api.jobs.updateSettings)
+  const addItem = useMutation(api.workItems.add)
+  const updateItem = useMutation(api.workItems.update)
+  const removeItem = useMutation(api.workItems.remove)
+  const createInvoiceMutation = useMutation(api.invoices.create)
+
   const [tab, setTab] = useState('log')
   const [showItemModal, setShowItemModal] = useState(false)
   const [showInvoiceModal, setShowInvoiceModal] = useState(false)
@@ -50,10 +63,6 @@ export default function JobDashboard() {
     payable_details: '',
     notes: ''
   })
-
-  useEffect(() => {
-    fetchAll()
-  }, [jobId])
 
   function getBillingType(currentJob = job) {
     return currentJob?.billing_type === 'flat' ? 'flat' : 'hourly'
@@ -74,23 +83,6 @@ export default function JobDashboard() {
     return getBillingType(currentJob) === 'flat'
       ? value
       : value * Number(currentJob?.hourly_rate || 0)
-  }
-
-  function getInvoiceTotals(items, currentJob = job) {
-    const billingType = getBillingType(currentJob)
-    const totalUnits = items.reduce((sum, item) => sum + Number(item.hours), 0)
-
-    if (billingType === 'flat') {
-      return {
-        totalHours: null,
-        totalAmount: items.reduce((sum, item) => sum + getItemAmount(item, currentJob), 0),
-      }
-    }
-
-    return {
-      totalHours: totalUnits,
-      totalAmount: items.reduce((sum, item) => sum + getItemAmount(item, currentJob), 0),
-    }
   }
 
   function getDerivedAmount(hoursValue, currentJob = job) {
@@ -120,27 +112,6 @@ export default function JobDashboard() {
     setJobForm(emptyJobForm)
   }
 
-  async function fetchAll() {
-    // Load the job, its work log, and its invoices together so the dashboard
-    // can derive all summary stats from one refresh.
-    const [{ data: jobData }, { data: items }, { data: invs }] = await Promise.all([
-      supabase.from('jobs').select('*').eq('id', jobId).single(),
-      supabase.from('work_items').select('*').eq('job_id', jobId).order('date', { ascending: false }),
-      supabase.from('invoices').select('*').eq('job_id', jobId).order('created_at', { ascending: false }),
-    ])
-    setJob(jobData)
-    setWorkItems(items || [])
-    setInvoices(invs || [])
-
-    if (invs?.length) {
-      // Payments are attached to invoices, so we fetch them after we know the
-      // relevant invoice ids for this job.
-      const invoiceIds = invs.map(i => i.id)
-      const { data: pmts } = await supabase.from('payments').select('*').in('invoice_id', invoiceIds)
-      setPayments(pmts || [])
-    }
-  }
-
   async function addWorkItem(e) {
     e.preventDefault()
 
@@ -159,27 +130,29 @@ export default function JobDashboard() {
       return
     }
 
-    const { error } = await supabase.from('work_items').insert({
-      description: itemForm.description,
-      date: itemForm.date,
-      hours,
-      amount: parsedAmount ?? 0,
-      job_id: jobId,
-    })
-
-    if (error) {
-      alert('Error saving entry: ' + error.message)
+    try {
+      await addItem({
+        jobId: job._id,
+        description: itemForm.description,
+        date: itemForm.date,
+        hours,
+        amount: parsedAmount,
+      })
+    } catch (err) {
+      alert('Error saving entry: ' + errorMessage(err))
       return
     }
 
     setShowItemModal(false)
     setItemForm(emptyItemForm)
-    fetchAll()
   }
 
   async function deleteWorkItem(id) {
-    await supabase.from('work_items').delete().eq('id', id)
-    fetchAll()
+    try {
+      await removeItem({ itemId: id })
+    } catch (err) {
+      alert('Error deleting entry: ' + errorMessage(err))
+    }
   }
 
   async function updateJobSettings(e) {
@@ -191,21 +164,18 @@ export default function JobDashboard() {
       return
     }
 
-    const { error } = await supabase
-      .from('jobs')
-      .update({
+    try {
+      await updateSettings({
+        jobId: job._id,
         billing_type: jobForm.billing_type,
         hourly_rate: parsedRate || 0,
       })
-      .eq('id', jobId)
-
-    if (error) {
-      alert('Error updating job settings: ' + error.message)
+    } catch (err) {
+      alert('Error updating job settings: ' + errorMessage(err))
       return
     }
 
     closeJobSettings()
-    fetchAll()
   }
 
   function startEditWorkItem(item) {
@@ -242,23 +212,20 @@ export default function JobDashboard() {
       return
     }
 
-    const { error } = await supabase
-      .from('work_items')
-      .update({
+    try {
+      await updateItem({
+        itemId: editingItem._id,
         description: editForm.description,
         date: editForm.date,
         hours,
         amount: parsedAmount,
       })
-      .eq('id', editingItem.id)
-
-    if (error) {
-      alert('Error updating work item: ' + error.message)
+    } catch (err) {
+      alert('Error updating work item: ' + errorMessage(err))
       return
     }
 
     closeEditModal()
-    fetchAll()
   }
 
   async function createInvoice(e) {
@@ -268,52 +235,31 @@ export default function JobDashboard() {
       return
     }
     try {
-      // An invoice is built from whichever uninvoiced work items the user selects.
-      const items = workItems.filter(w => selectedItems.includes(w.id))
-      const { totalHours, totalAmount } = getInvoiceTotals(items)
-
-      const { data: inv, error: invoiceError } = await supabase.from('invoices').insert({
+      // The server totals the selected items, saves the invoice, and marks the
+      // items as billed in one step.
+      const invoiceId = await createInvoiceMutation({
+        jobId: job._id,
+        itemIds: selectedItems,
         ...invoiceForm,
-        job_id: jobId,
-        total_hours: totalHours,
-        total_amount: totalAmount,
-        status: 'unpaid'
-      }).select().single()
-
-      if (invoiceError) {
-        console.error('Invoice creation error:', invoiceError)
-        alert('Error creating invoice: ' + invoiceError.message)
-        return
-      }
-
-      // Mark each linked work item so it no longer appears as available to bill.
-      const { error: updateError } = await supabase.from('work_items')
-        .update({ invoiced: true, invoice_id: inv.id })
-        .in('id', selectedItems)
-
-      if (updateError) {
-        console.error('Work items update error:', updateError)
-        alert('Error updating work items: ' + updateError.message)
-        return
-      }
+      })
 
       setShowInvoiceModal(false)
       setSelectedItems([])
-      fetchAll()
-      navigate(`/jobs/${jobId}/invoice/${inv.id}`)
+      navigate(`/jobs/${jobId}/invoice/${invoiceId}`)
     } catch (err) {
-      console.error('Unexpected error creating invoice:', err)
-      alert('Unexpected error: ' + err.message)
+      alert('Error creating invoice: ' + errorMessage(err))
     }
   }
 
   // These values are derived from database records instead of stored separately,
   // which keeps the dashboard consistent after any edit.
-  const uninvoicedItems = workItems.filter(w => !w.invoiced)
+  const uninvoicedItems = workItems.filter(w => !w.invoice_id)
   const totalUninvoicedHours = uninvoicedItems.reduce((s, i) => s + Number(i.hours), 0)
   const totalUninvoicedAmount = uninvoicedItems.reduce((sum, item) => sum + getItemAmount(item), 0)
-  const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0)
+  const totalPaid = invoices.reduce((s, i) => s + i.paid, 0)
   const totalInvoiced = invoices.reduce((s, i) => s + Number(i.total_amount), 0)
+
+  if (data === null) return <NotFound what="Job" />
 
   if (!job) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -349,7 +295,7 @@ export default function JobDashboard() {
               <button onClick={openJobSettings} className="btn-secondary text-sm">Edit Job</button>
               <button onClick={() => setShowItemModal(true)} className="btn-secondary text-sm md:hidden">+ {getEntryVerb()}</button>
               {uninvoicedItems.length > 0 && (
-                <button onClick={() => { setSelectedItems(uninvoicedItems.map(i => i.id)); setShowInvoiceModal(true) }} className="btn-primary text-sm">
+                <button onClick={() => { setSelectedItems(uninvoicedItems.map(i => i._id)); setShowInvoiceModal(true) }} className="btn-primary text-sm">
                   Create Invoice
                 </button>
               )}
@@ -450,7 +396,7 @@ export default function JobDashboard() {
                   <p className="text-sm">Click "{getEntryVerb()}" to add your first entry.</p>
                 </div>
               ) : workItems.map(item => (
-                <div key={item.id} className="card py-3.5 px-4 flex items-start gap-4 group">
+                <div key={item._id} className="card py-3.5 px-4 flex items-start gap-4 group">
                   <div className="text-xs font-mono text-muted w-24 shrink-0 pt-0.5">
                     {format(new Date(item.date + 'T00:00:00'), 'MMM d, yyyy')}
                   </div>
@@ -466,7 +412,7 @@ export default function JobDashboard() {
                     <span className="font-mono text-sm font-medium">
                       {job.currency} {getItemAmount(item).toFixed(2)}
                     </span>
-                    {item.invoiced ? (
+                    {item.invoice_id ? (
                       <span className="tag tag-paid">invoiced</span>
                     ) : (
                       <div className="flex items-center gap-2">
@@ -475,7 +421,7 @@ export default function JobDashboard() {
                           className="opacity-0 group-hover:opacity-100 text-muted hover:text-ink text-xs transition-all"
                         >Edit</button>
                         <button
-                          onClick={() => deleteWorkItem(item.id)}
+                          onClick={() => deleteWorkItem(item._id)}
                           className="opacity-0 group-hover:opacity-100 text-muted hover:text-red-500 text-xs transition-all"
                         >✕</button>
                       </div>
@@ -496,13 +442,11 @@ export default function JobDashboard() {
                 <p className="text-sm">{getBillingType() === 'flat' ? 'Add some items and create your first invoice.' : 'Log some hours and create your first invoice.'}</p>
               </div>
             ) : invoices.map(inv => {
-              const invPayments = payments.filter(p => p.invoice_id === inv.id)
-              const paid = invPayments.reduce((s, p) => s + Number(p.amount), 0)
-              const balance = Number(inv.total_amount) - paid
+              const balance = Number(inv.total_amount) - inv.paid
               return (
                 <button
-                  key={inv.id}
-                  onClick={() => navigate(`/jobs/${jobId}/invoice/${inv.id}`)}
+                  key={inv._id}
+                  onClick={() => navigate(`/jobs/${jobId}/invoice/${inv._id}`)}
                   className="card w-full text-left flex items-center gap-4 hover:border-ink transition-all group"
                 >
                   <div className="flex-1">
@@ -740,11 +684,11 @@ export default function JobDashboard() {
                 <label className="label">Work Items to Include</label>
                 <div className="border border-border rounded-lg overflow-hidden">
                   {uninvoicedItems.map(item => (
-                    <label key={item.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-border/30 cursor-pointer border-b last:border-0 border-border">
-                      <input type="checkbox" checked={selectedItems.includes(item.id)}
+                    <label key={item._id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-border/30 cursor-pointer border-b last:border-0 border-border">
+                      <input type="checkbox" checked={selectedItems.includes(item._id)}
                         onChange={e => setSelectedItems(e.target.checked
-                          ? [...selectedItems, item.id]
-                          : selectedItems.filter(id => id !== item.id)
+                          ? [...selectedItems, item._id]
+                          : selectedItems.filter(id => id !== item._id)
                         )}
                         className="rounded"
                       />

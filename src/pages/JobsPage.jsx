@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
-import { useAuth } from '../context/AuthContext'
+import { useClerk } from '@clerk/react'
+import { useMutation, useQuery } from 'convex/react'
+import { api } from '../../convex/_generated/api'
+import { errorMessage } from '../lib/convex'
 
 const CURRENCIES = ['USD','EUR','GBP','CAD','AUD','JPY']
 const BILLING_TYPES = [
@@ -10,11 +12,12 @@ const BILLING_TYPES = [
 ]
 
 export default function JobsPage() {
-  const { user, signOut } = useAuth()
+  const { signOut } = useClerk()
   const navigate = useNavigate()
-  const [jobs, setJobs] = useState([])
+  // Live query: undefined while loading, then updates itself after any change.
+  const jobs = useQuery(api.jobs.list)
+  const createJobMutation = useMutation(api.jobs.create)
   const [showModal, setShowModal] = useState(false)
-  const [loading, setLoading] = useState(true)
   const [form, setForm] = useState({
     name: '', client_name: '', client_email: '',
     client_address: '', billing_type: 'hourly', hourly_rate: '', currency: 'USD'
@@ -30,8 +33,6 @@ export default function JobsPage() {
     currency: 'USD',
   }
 
-  useEffect(() => { fetchJobs() }, [])
-
   function getBillingType(job) {
     return job.billing_type === 'flat' ? 'flat' : 'hourly'
   }
@@ -44,36 +45,17 @@ export default function JobsPage() {
       : `${job.currency} ${price.toFixed(2)}/hr`
   }
 
-  async function fetchJobs() {
-    // Because of Supabase row-level security, this only returns jobs owned by
-    // the signed-in user.
-    const { data } = await supabase
-      .from('jobs')
-      .select('*')
-      .order('created_at', { ascending: false })
-    setJobs(data || [])
-    setLoading(false)
-  }
-
   async function createJob(e) {
     e.preventDefault()
-
-    // Jobs store the current user's id so related work items and invoices can
-    // be scoped back to the correct owner in Supabase.
-    const { error } = await supabase.from('jobs').insert({
-      ...form,
-      hourly_rate: parseFloat(form.hourly_rate) || 0,
-      user_id: user.id
-    })
-
-    if (error) {
-      alert('Error creating job: ' + error.message)
+    try {
+      await createJobMutation({ ...form, hourly_rate: parseFloat(form.hourly_rate) || 0 })
+    } catch (err) {
+      alert('Error creating job: ' + errorMessage(err))
       return
     }
 
     setShowModal(false)
     setForm(emptyForm)
-    fetchJobs()
   }
 
   return (
@@ -87,7 +69,7 @@ export default function JobsPage() {
             </div>
             <span className="font-display font-bold tracking-tight">Invoicer</span>
           </div>
-          <button onClick={signOut} className="btn-ghost text-xs">Sign out</button>
+          <button onClick={() => signOut()} className="btn-ghost text-xs">Sign out</button>
         </div>
       </nav>
 
@@ -104,7 +86,7 @@ export default function JobsPage() {
         </div>
 
         {/* Grid */}
-        {loading ? (
+        {jobs === undefined ? (
           <div className="flex justify-center py-20">
             <div className="w-5 h-5 border-2 border-ink border-t-transparent rounded-full animate-spin" />
           </div>
@@ -121,9 +103,9 @@ export default function JobsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {jobs.map((job, i) => (
               <button
-                key={job.id}
+                key={job._id}
                 // Each card opens that job's dashboard for work logs and invoices.
-                onClick={() => navigate(`/jobs/${job.id}`)}
+                onClick={() => navigate(`/jobs/${job._id}`)}
                 className="card text-left hover:border-ink hover:shadow-sm transition-all duration-200 group animate-fade-up"
                 style={{ animationDelay: `${i * 0.05}s` }}
               >

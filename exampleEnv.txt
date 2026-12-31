@@ -1,7 +1,10 @@
-# Copy these values into your local .env file and replace them with your own Supabase credentials.
+# Copy these into .env.local. `npx convex dev` adds the VITE_CONVEX_URL line for you.
 
-# Your Supabase project URL
-VITE_SUPABASE_URL=https://your-project.supabase.co
+# Your Convex deployment URL
+VITE_CONVEX_URL=https://your-deployment.convex.cloud
 
-# Your public Supabase anon key
-VITE_SUPABASE_ANON_KEY=your-public-anon-key
+# Your Clerk publishable key (Clerk dashboard > API keys)
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_your-key
+
+# Set this one on Convex, not here:
+#   npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev

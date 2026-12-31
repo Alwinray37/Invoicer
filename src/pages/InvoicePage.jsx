@@ -1,16 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { useMutation, useQuery } from 'convex/react'
+import { api } from '../../convex/_generated/api'
+import { errorMessage } from '../lib/convex'
 import { generateInvoicePDF } from '../lib/generatePDF'
+import NotFound from './NotFound'
 import { format } from 'date-fns'
 
 export default function InvoicePage() {
   const { jobId, invoiceId } = useParams()
   const navigate = useNavigate()
-  const [job, setJob] = useState(null)
-  const [invoice, setInvoice] = useState(null)
-  const [workItems, setWorkItems] = useState([])
-  const [payments, setPayments] = useState([])
+
+  // Live query: undefined while loading, null if the invoice isn't ours. Totals
+  // and status are calculated on the server and update here by themselves.
+  const data = useQuery(api.invoices.get, { invoiceId })
+  const { job, invoice, workItems, payments } = data ?? {}
+
+  const addPaymentMutation = useMutation(api.payments.add)
+  const updatePaymentMutation = useMutation(api.payments.update)
+  const voidInvoiceMutation = useMutation(api.invoices.voidInvoice)
+  const updateItem = useMutation(api.workItems.update)
+
   const [showPayModal, setShowPayModal] = useState(false)
   const [payForm, setPayForm] = useState({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' })
   const [generating, setGenerating] = useState(false)
@@ -22,10 +32,6 @@ export default function InvoicePage() {
 
   const [editingPayment, setEditingPayment] = useState(null)
   const [paymentEditForm, setPaymentEditForm] = useState({ amount: '', date: '', note: '' })
-
-  useEffect(() => {
-    fetchAll()
-  }, [invoiceId])
 
   function getBillingType(currentJob = job) {
     return currentJob?.billing_type === 'flat' ? 'flat' : 'hourly'
@@ -44,22 +50,6 @@ export default function InvoicePage() {
       : value * Number(currentJob?.hourly_rate || 0)
   }
 
-  function getInvoiceTotals(items, currentJob = job) {
-    const totalUnits = items.reduce((sum, item) => sum + Number(item.hours), 0)
-
-    if (getBillingType(currentJob) === 'flat') {
-      return {
-        totalHours: null,
-        totalAmount: items.reduce((sum, item) => sum + getItemAmount(item, currentJob), 0),
-      }
-    }
-
-    return {
-      totalHours: totalUnits,
-      totalAmount: items.reduce((sum, item) => sum + getItemAmount(item, currentJob), 0),
-    }
-  }
-
   function getDerivedAmount(hoursValue, currentJob = job) {
     const parsedHours = parseFloat(hoursValue)
     if (getBillingType(currentJob) !== 'hourly' || Number.isNaN(parsedHours) || parsedHours <= 0) {
@@ -74,30 +64,6 @@ export default function InvoicePage() {
     return derivedAmount != null ? derivedAmount.toFixed(2) : formState.amount
   }
 
-  async function fetchAll() {
-    // This page needs the parent job, the invoice itself, and any payments
-    // already applied so the totals and status badge stay in sync.
-    const [{ data: jobData }, { data: inv }, { data: pmts }] = await Promise.all([
-      supabase.from('jobs').select('*').eq('id', jobId).single(),
-      supabase.from('invoices').select('*').eq('id', invoiceId).single(),
-      supabase.from('payments').select('*').eq('invoice_id', invoiceId).order('date', { ascending: false }),
-    ])
-
-    setJob(jobData)
-    setInvoice(inv)
-    setPayments(pmts || [])
-
-    if (inv) {
-      // Work items are linked by invoice_id once they have been billed.
-      const { data: items } = await supabase
-        .from('work_items')
-        .select('*')
-        .eq('invoice_id', invoiceId)
-        .order('date', { ascending: true })
-      setWorkItems(items || [])
-    }
-  }
-
   async function addPayment(e) {
     e.preventDefault()
 
@@ -106,39 +72,22 @@ export default function InvoicePage() {
       return
     }
 
-    try {
-      const amount = parseFloat(payForm.amount)
-      if (!amount || amount <= 0) {
-        alert('Please enter a valid payment amount')
-        return
-      }
-
-      const { error: paymentError } = await supabase
-        .from('payments')
-        .insert({ ...payForm, amount, invoice_id: invoiceId })
-
-      if (paymentError) {
-        alert('Error logging payment: ' + paymentError.message)
-        return
-      }
-
-      const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0) + amount
-      // Invoice status is recalculated from payment totals rather than manually chosen.
-      const status = totalPaid >= Number(invoice.total_amount) ? 'paid' : totalPaid > 0 ? 'partial' : 'unpaid'
-
-      const { error: statusError } = await supabase.from('invoices').update({ status }).eq('id', invoiceId)
-
-      if (statusError) {
-        alert('Error updating invoice status: ' + statusError.message)
-        return
-      }
-
-      setShowPayModal(false)
-      setPayForm({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' })
-      fetchAll()
-    } catch (err) {
-      alert('Unexpected error: ' + err.message)
+    const amount = parseFloat(payForm.amount)
+    if (!amount || amount <= 0) {
+      alert('Please enter a valid payment amount')
+      return
     }
+
+    try {
+      // The server also updates the invoice status from its payments.
+      await addPaymentMutation({ invoiceId: invoice._id, ...payForm, amount })
+    } catch (err) {
+      alert('Error logging payment: ' + errorMessage(err))
+      return
+    }
+
+    setShowPayModal(false)
+    setPayForm({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' })
   }
 
   async function handleGeneratePDF() {
@@ -160,31 +109,13 @@ export default function InvoicePage() {
     if (!confirmed) return
 
     setVoiding(true)
-
-    const { error: invoiceError } = await supabase
-      .from('invoices')
-      .update({ status: 'void' })
-      .eq('id', invoiceId)
-
-    if (invoiceError) {
+    try {
+      await voidInvoiceMutation({ invoiceId: invoice._id })
+    } catch (err) {
+      alert('Error voiding invoice: ' + errorMessage(err))
+    } finally {
       setVoiding(false)
-      alert('Error voiding invoice: ' + invoiceError.message)
-      return
     }
-
-    const { error: workItemsError } = await supabase
-      .from('work_items')
-      .update({ invoiced: false, invoice_id: null })
-      .eq('invoice_id', invoiceId)
-
-    setVoiding(false)
-
-    if (workItemsError) {
-      alert('Invoice voided, but failed to reset linked work items: ' + workItemsError.message)
-      return
-    }
-
-    fetchAll()
   }
 
   function startEditItem(item) {
@@ -221,41 +152,21 @@ export default function InvoicePage() {
       return
     }
 
-    const { error: itemError } = await supabase
-      .from('work_items')
-      .update({
+    try {
+      // The server recalculates the invoice totals and status too.
+      await updateItem({
+        itemId: editingItem._id,
         description: editForm.description,
         date: editForm.date,
         hours,
         amount: parsedAmount,
       })
-      .eq('id', editingItem.id)
-
-    if (itemError) {
-      alert('Error updating work item: ' + itemError.message)
-      return
-    }
-
-    // Editing an item changes the invoice totals, so both tables must be updated.
-    const updatedItems = workItems.map(item =>
-      item.id === editingItem.id
-        ? { ...item, description: editForm.description, date: editForm.date, hours, amount: parsedAmount }
-        : item
-    )
-    const { totalHours: newTotalHours, totalAmount: newTotalAmount } = getInvoiceTotals(updatedItems)
-
-    const { error: invoiceError } = await supabase
-      .from('invoices')
-      .update({ total_hours: newTotalHours, total_amount: newTotalAmount })
-      .eq('id', invoiceId)
-
-    if (invoiceError) {
-      alert('Error updating invoice totals: ' + invoiceError.message)
+    } catch (err) {
+      alert('Error updating work item: ' + errorMessage(err))
       return
     }
 
     closeEditModal()
-    fetchAll()
   }
 
   function startEditPayment(payment) {
@@ -287,42 +198,24 @@ export default function InvoicePage() {
       return
     }
 
-    const { error: paymentError } = await supabase
-      .from('payments')
-      .update({
+    try {
+      await updatePaymentMutation({
+        paymentId: editingPayment._id,
         amount: parsedAmount,
         date: paymentEditForm.date,
         note: paymentEditForm.note,
       })
-      .eq('id', editingPayment.id)
-
-    if (paymentError) {
-      alert('Error updating payment: ' + paymentError.message)
-      return
-    }
-
-    const updatedPayments = payments.map(p =>
-      p.id === editingPayment.id
-        ? { ...p, amount: parsedAmount, date: paymentEditForm.date, note: paymentEditForm.note }
-        : p
-    )
-    const updatedTotalPaid = updatedPayments.reduce((s, p) => s + Number(p.amount), 0)
-
-    // Status remains derived from money received versus the invoice total.
-    const status = updatedTotalPaid >= Number(invoice.total_amount) ? 'paid' : updatedTotalPaid > 0 ? 'partial' : 'unpaid'
-
-    const { error: statusError } = await supabase.from('invoices').update({ status }).eq('id', invoiceId)
-
-    if (statusError) {
-      alert('Error updating invoice status: ' + statusError.message)
+    } catch (err) {
+      alert('Error updating payment: ' + errorMessage(err))
       return
     }
 
     closeEditPaymentModal()
-    fetchAll()
   }
 
-  if (!invoice || !job) {
+  if (data === null) return <NotFound what="Invoice" />
+
+  if (!data) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="w-5 h-5 border-2 border-ink border-t-transparent rounded-full animate-spin" />
@@ -403,7 +296,7 @@ export default function InvoicePage() {
               <h2 className="font-display font-semibold text-sm uppercase tracking-widest text-muted mb-4">Work Items</h2>
               <div className="space-y-0 divide-y divide-border">
                 {workItems.map(item => (
-                  <div key={item.id} className="flex items-center gap-3 py-3 group">
+                  <div key={item._id} className="flex items-center gap-3 py-3 group">
                     <span className="text-xs font-mono text-muted w-20 shrink-0">{format(new Date(item.date + 'T00:00:00'), 'MMM d')}</span>
                     <span className="text-sm flex-1">{item.description}</span>
                     <span className="text-xs font-mono text-muted">
@@ -433,7 +326,7 @@ export default function InvoicePage() {
               ) : (
                 <div className="divide-y divide-border">
                   {payments.map(p => (
-                    <div key={p.id} className="flex items-center gap-3 py-3 group">
+                    <div key={p._id} className="flex items-center gap-3 py-3 group">
                       <span className="text-xs font-mono text-muted w-20 shrink-0">{format(new Date(p.date + 'T00:00:00'), 'MMM d, yyyy')}</span>
                       <span className="text-sm flex-1 text-muted">{p.note || '—'}</span>
                       <span className="font-mono font-medium text-sm text-green-700">+{job.currency} {Number(p.amount).toFixed(2)}</span>

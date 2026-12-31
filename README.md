@@ -11,7 +11,8 @@ A clean, minimal web app for freelancers to track work hours per job and generat
 | Frontend    | React 18 + Vite                     |
 | Styling     | Tailwind CSS                        |
 | Routing     | React Router v6                     |
-| Auth + DB   | Supabase (Postgres + Auth)          |
+| Auth        | Clerk                               |
+| Backend + DB| Convex                              |
 | PDF         | jsPDF + jspdf-autotable (in-browser)|
 
 ---
@@ -19,17 +20,30 @@ A clean, minimal web app for freelancers to track work hours per job and generat
 ## Project Structure
 
 ```
+convex/                       # Backend: everything here runs on Convex
+├── schema.ts                 # Tables and indexes
+├── auth.config.ts            # Trusts sign-in tokens from Clerk
+├── jobs.ts                   # Job list, dashboard query, job settings
+├── workItems.ts              # Add, edit, delete work items
+├── invoices.ts               # Invoice page query, create, void
+├── payments.ts               # Add and edit payments
+├── importSupabase.ts         # One-time import from the old database
+├── invoicer.test.ts          # Backend tests
+└── lib/
+    ├── access.ts             # Ownership checks used by every function
+    └── billing.ts            # Totals, rounding, status, validation
+scripts/
+└── import-supabase.mjs       # Reads Supabase and runs the import
 src/
-├── context/
-│   └── AuthContext.jsx       # Auth state (user, signIn, signOut)
 ├── lib/
-│   ├── supabase.js           # Supabase client + SQL schema (in comments)
+│   ├── convex.js             # Convex client + error messages
 │   └── generatePDF.js        # PDF invoice generation logic
 ├── pages/
-│   ├── AuthPage.jsx          # Login / Sign up
+│   ├── AuthPage.jsx          # Clerk sign in / sign up
 │   ├── JobsPage.jsx          # Job listing + create job
 │   ├── JobDashboard.jsx      # Work log + invoice list for a job
-│   └── InvoicePage.jsx       # Invoice detail + payments + PDF export
+│   ├── InvoicePage.jsx       # Invoice detail + payments + PDF export
+│   └── NotFound.jsx          # Missing job or invoice
 └── main.jsx                  # App entry, routes, auth guard
 ```
 
@@ -43,42 +57,79 @@ src/
 npm install
 ```
 
-### 2. Set up Supabase (free)
+### 2. Set up Clerk (free)
 
-1. Go to [supabase.com](https://supabase.com) and create a free account
-2. Create a **New Project**
-3. Once created, go to **Settings → API**
-4. Copy your **Project URL** and **anon/public key**
+1. Create an application at [dashboard.clerk.com](https://dashboard.clerk.com)
+2. Turn on the **Convex** integration for it
+3. From **API keys**, copy the **Publishable key** and the **Frontend API URL**
 
-### 3. Run the database schema
-
-1. In your Supabase dashboard, go to **SQL Editor → New Query**
-2. Open `src/lib/supabase.js` and copy the entire SQL block (between the `=====` comments)
-3. Paste it into the SQL editor and click **Run**
-
-This creates the tables: `jobs`, `work_items`, `invoices`, `payments`
-And enables Row Level Security so users only see their own data.
-
-### 4. Configure environment variables
+### 3. Set up Convex (free)
 
 ```bash
-cp .env.example .env
+npx convex dev
 ```
 
-Edit `.env` and fill in your Supabase credentials:
+This signs you in, creates the project, and writes `VITE_CONVEX_URL` to
+`.env.local`. The first push stops and asks for `CLERK_JWT_ISSUER_DOMAIN`. Set it
+to your Clerk Frontend API URL, then run `npx convex dev` again:
+
+```bash
+npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
+```
+
+### 4. Add your Clerk key
+
+Add this line to `.env.local`:
 
 ```
-VITE_SUPABASE_URL=https://your-project-id.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key-here
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_your-key
 ```
 
 ### 5. Run the app
+
+Keep `npx convex dev` running in one terminal, and in another:
 
 ```bash
 npm run dev
 ```
 
-Visit `http://localhost:5173`
+Visit `http://localhost:5174`
+
+### 6. Bring over old Supabase data (optional)
+
+Sign in to the new app once so Clerk creates your user. Then, with the old
+Supabase values still in `.env`:
+
+```bash
+npm run import:supabase
+```
+
+It asks for your old login and your Clerk user ID, saves a backup to
+`supabase-export.json`, and copies everything. It only reads from Supabase, and it
+refuses to run if your new account already has jobs. Add `-- --prod` to import
+into production.
+
+### Checks
+
+```bash
+npm test            # backend tests
+npm run typecheck
+```
+
+---
+
+## Deploying
+
+Pushing to `main` runs the tests, deploys the backend to Convex production, and
+publishes the site to GitHub Pages. It needs these GitHub Actions secrets:
+
+| Secret | Where it comes from |
+|---|---|
+| `CONVEX_DEPLOY_KEY` | Convex dashboard > production deployment > Settings |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk dashboard > API keys |
+
+Also set `CLERK_JWT_ISSUER_DOMAIN` on the **production** Convex deployment. It is
+separate from the one in development.
 
 ---
 
@@ -105,12 +156,12 @@ Job Dashboard
 
 ## Data Model
 
-Invoicer stores four business objects in Supabase. Every object has a UUID
-`id` and a `created_at` timestamp generated by the database unless noted
-otherwise.
+Invoicer stores four business objects in Convex. Every document also gets an `_id`
+and a `_creationTime` from Convex. Dates are `YYYY-MM-DD` strings, and optional
+text is saved as an empty string.
 
 ```
-auth.users (Supabase Auth)
+Clerk user
 └── jobs
     ├── work_items
     └── invoices
@@ -119,10 +170,9 @@ auth.users (Supabase Auth)
 
 ### User
 
-Users are managed by Supabase Auth rather than an application table. The
-authenticated user's UUID is stored on each job as `user_id`. Row Level
-Security (RLS) uses that relationship to ensure a user can only access their
-own jobs and the work items, invoices, and payments belonging to those jobs.
+Clerk manages users, so there is no users table. Each job stores its owner's Clerk
+identity in `owner`. Every backend function checks it, which keeps users to their
+own jobs and the work items, invoices, and payments under them.
 
 ### Job
 
@@ -132,16 +182,14 @@ invoice amounts.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | UUID | Unique job identifier. |
-| `user_id` | UUID | Supabase Auth user who owns the job. Required. |
-| `name` | text | Job or project name. Required. |
-| `client_name` | text | Client or company name. Optional. |
-| `client_email` | text | Client contact email. Optional. |
-| `client_address` | text | Client billing address. Optional. |
-| `billing_type` | text | `hourly` or `flat`. Defaults to `hourly`. |
-| `hourly_rate` | numeric(10,2) | Hourly rate, or the flat-fee price when `billing_type` is `flat`. Defaults to `0`. |
-| `currency` | text | Currency code such as `USD`, `EUR`, or `GBP`. Defaults to `USD`. |
-| `created_at` | timestamp | When the job was created. |
+| `owner` | string | Clerk identity of the user who owns the job. |
+| `name` | string | Job or project name. Required. |
+| `client_name` | string | Client or company name. Optional. |
+| `client_email` | string | Client contact email. Optional. |
+| `client_address` | string | Client billing address. Optional. |
+| `billing_type` | string | `hourly` or `flat`. Defaults to `hourly`. |
+| `hourly_rate` | number | Hourly rate, or the flat-fee price when `billing_type` is `flat`. Defaults to `0`. |
+| `currency` | string | Currency code such as `USD`, `EUR`, or `GBP`. Defaults to `USD`. |
 
 For hourly jobs, an item's amount is calculated as `hours × hourly_rate`.
 Flat-fee jobs use the item's amount directly, allowing multiple separately
@@ -154,19 +202,15 @@ worked or a manually priced item for a flat-fee job.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | UUID | Unique work-item identifier. |
-| `job_id` | UUID | Parent job. Required; deleted with the job. |
-| `description` | text | What was done. Required. |
-| `date` | date | Date the work or charge applies to. Required. |
-| `hours` | numeric(5,2) | Number of hours. Defaults to `0`; flat-fee items may use `0`. |
-| `amount` | numeric(10,2) | Billable amount. For hourly work this is normally calculated from the job rate. |
-| `invoiced` | boolean | Whether the item has been added to an invoice. Defaults to `false`. |
-| `invoice_id` | UUID | Invoice containing the item; empty until invoiced. |
-| `created_at` | timestamp | When the work item was created. |
+| `job_id` | id | Parent job. |
+| `description` | string | What was done. Required. |
+| `date` | string | Date the work or charge applies to. Required. |
+| `hours` | number | Number of hours. Defaults to `0`; flat-fee items may use `0`. |
+| `amount` | number | Billable amount. For hourly work this is normally calculated from the job rate. |
+| `invoice_id` | id or null | Invoice containing the item; `null` until invoiced. |
 
-Creating an invoice marks its selected work items with `invoiced: true` and
-sets `invoice_id`. Voiding an invoice makes those items available for
-invoicing again by resetting both values.
+Creating an invoice sets `invoice_id` on its selected work items. Voiding an
+invoice clears it, so those items can be invoiced again.
 
 ### Invoice
 
@@ -175,18 +219,16 @@ the information needed to generate a PDF invoice.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | UUID | Unique invoice identifier. |
-| `job_id` | UUID | Parent job. Required; deleted with the job. |
-| `invoice_number` | text | Human-readable invoice number. Required. |
-| `issued_date` | date | Date the invoice was issued. Required. |
-| `due_date` | date | Payment due date. Optional. |
-| `total_hours` | numeric(8,2) | Total hours from its work items; `null` for flat-fee invoices. |
-| `total_amount` | numeric(10,2) | Total amount due. |
-| `status` | text | `unpaid`, `partial`, `paid`, or `void`. Starts as `unpaid`. |
-| `notes` | text | Additional invoice or payment-term notes. Optional. |
-| `payable_to` | text | Name or business that should receive payment. |
-| `payable_details` | text | Payment instructions, such as bank or account details. Optional. |
-| `created_at` | timestamp | When the invoice was created. |
+| `job_id` | id | Parent job. |
+| `invoice_number` | string | Human-readable invoice number. Required. |
+| `issued_date` | string | Date the invoice was issued. Required. |
+| `due_date` | string | Payment due date. Optional. |
+| `total_hours` | number | Total hours from its work items; `null` for flat-fee invoices. |
+| `total_amount` | number | Total amount due. |
+| `status` | string | `unpaid`, `partial`, `paid`, or `void`. Starts as `unpaid`. |
+| `notes` | string | Additional invoice or payment-term notes. Optional. |
+| `payable_to` | string | Name or business that should receive payment. |
+| `payable_details` | string | Payment instructions, such as bank or account details. Optional. |
 
 An invoice must contain at least one work item. Its totals are calculated
 from the selected items when it is created and recalculated when an invoiced
@@ -199,12 +241,10 @@ multiple payments, which supports partial payments.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | UUID | Unique payment identifier. |
-| `invoice_id` | UUID | Invoice receiving the payment. Required; deleted with the invoice. |
-| `amount` | numeric(10,2) | Payment amount. Required and greater than zero in the UI. |
-| `date` | date | Date payment was received. Required. |
-| `note` | text | Optional payment note or reference. |
-| `created_at` | timestamp | When the payment was recorded. |
+| `invoice_id` | id | Invoice receiving the payment. |
+| `amount` | number | Payment amount. Required and greater than zero in the UI. |
+| `date` | string | Date payment was received. Required. |
+| `note` | string | Optional payment note or reference. |
 
 The invoice status is derived from the sum of its payments:
 
@@ -219,10 +259,8 @@ The invoice status is derived from the sum of its payments:
 - One job can contain many work items and many invoices.
 - One invoice can contain many work items and many payments.
 - A work item belongs to one job and is linked to at most one invoice.
-- Deleting a job cascades to its work items and invoices; deleting an invoice
-  cascades to its payments.
-- Supabase RLS scopes all reads and writes to the signed-in user's jobs and
-  their related records.
+- The checks in `convex/lib/access.ts` scope all reads and writes to the
+  signed-in user's jobs and their related records.
 
 ---
 
@@ -231,7 +269,7 @@ The invoice status is derived from the sum of its payments:
 Ideas for next steps:
 - **Edit job settings** (rate, client details)
 - **Invoice templates** (logo upload, brand color)
-- **Email invoice** via Supabase Edge Functions + Resend
+- **Email invoice** via a Convex action + Resend
 - **Recurring jobs / retainer** billing
 - **Export CSV** of all work items
 - **Dark mode** toggle
