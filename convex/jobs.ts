@@ -2,12 +2,19 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { findOwnedJob, requireJob, requireOwner } from "./lib/access";
 import { record } from "./lib/activity";
-import { checkDate, checkNumber, checkText } from "./lib/billing";
+import {
+  checkDate,
+  checkNumber,
+  checkOptionalText,
+  checkText,
+  MAX_LINE,
+  checkCurrency,
+} from "./lib/billing";
 import { jobInvoices, jobMoney, moneyValidator } from "./lib/book";
 import { linkClients } from "./lib/clients";
 import { docFields } from "./lib/defaults";
 import { requireOwned } from "./lib/owned";
-import { checkEmail, checkLength } from "./lib/text";
+import { checkEmail } from "./lib/text";
 import schema, { billingType, jobStatus } from "./schema";
 
 const jobDoc = schema.tables.jobs.validator.extend({
@@ -123,12 +130,13 @@ export const create = mutation({
             client_address: client.address,
           }
         : {
-            client_name: checkLength(args.client_name.trim(), "client name", 200),
+            client_name: checkOptionalText(args.client_name.trim(), "client name", MAX_LINE),
             client_email: args.client_email.trim() && checkEmail(args.client_email),
-            client_address: checkLength(args.client_address, "address", 1000),
+            client_address: checkOptionalText(args.client_address, "address", 1000),
           }),
       owner,
-      name: checkLength(checkText(args.name, "job name"), "job name", 200),
+      name: checkText(args.name, "job name", MAX_LINE),
+      currency: checkCurrency(args.currency),
       hourly_rate: checkNumber(args.hourly_rate, "rate"),
       status: args.status ?? "active",
       due_date: args.due_date && checkDate(args.due_date, "due date"),
@@ -136,7 +144,7 @@ export const create = mutation({
     if (!client) await linkClients(ctx, owner);
     if (note?.trim()) {
       const job = await ctx.db.get(jobId);
-      const detail = checkLength(note.trim(), "note", 5000);
+      const detail = checkOptionalText(note.trim(), "note", 5000);
       await record(ctx, owner, job, { kind: "note", title: "Note", detail });
     }
     return jobId;
@@ -173,7 +181,7 @@ export const update = mutation({
   handler: async (ctx, { jobId, clientId, ...args }) => {
     const job = await requireJob(ctx, jobId);
     const client = clientId ? await requireOwned(ctx, "clients", clientId) : null;
-    if (!/^[A-Z]{3}$/.test(args.currency)) throw new ConvexError("Please choose a currency.");
+    checkCurrency(args.currency);
     if (args.currency !== job.currency) {
       const billed = await ctx.db
         .query("invoices")
@@ -182,7 +190,7 @@ export const update = mutation({
       if (billed) throw new ConvexError("This job has invoices, so its currency can't change.");
     }
     await ctx.db.patch(job._id, {
-      name: checkLength(checkText(args.name, "job name"), "job name", 200),
+      name: checkText(args.name, "job name", MAX_LINE),
       due_date: args.due_date && checkDate(args.due_date, "due date"),
       billing_type: args.billing_type,
       hourly_rate: checkNumber(args.hourly_rate, "rate"),

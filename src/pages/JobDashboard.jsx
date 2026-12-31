@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/convex'
 import NotFound from './NotFound'
 import { format } from 'date-fns'
 import { formatDate } from '../lib/dates'
+import { jobTotals } from '../lib/totals'
 
 function DescriptionTextarea({ value, onChange, placeholder, required, className }) {
   const [focused, setFocused] = useState(false)
@@ -254,11 +255,13 @@ export default function JobDashboard() {
 
   // These values are derived from database records instead of stored separately,
   // which keeps the dashboard consistent after any edit.
-  const uninvoicedItems = workItems.filter(w => !w.invoice_id)
-  const totalUninvoicedHours = uninvoicedItems.reduce((s, i) => s + Number(i.hours), 0)
-  const totalUninvoicedAmount = uninvoicedItems.reduce((sum, item) => sum + getItemAmount(item), 0)
-  const totalPaid = invoices.reduce((s, i) => s + i.paid, 0)
-  const totalInvoiced = invoices.reduce((s, i) => s + Number(i.total_amount), 0)
+  const {
+    unbilledItems: uninvoicedItems,
+    unbilledHours: totalUninvoicedHours,
+    unbilledAmount: totalUninvoicedAmount,
+    invoiced: totalInvoiced,
+    received: totalPaid,
+  } = jobTotals(workItems, invoices)
 
   if (data === null) return <NotFound what="Job" />
 

@@ -69,7 +69,10 @@ export const send = action({
       token: newToken(),
     });
     const attachment = pdf && {
-      filename: `${pdf.filename.replace(/[^\w.-]+/g, "-").replace(/\.pdf$/i, "").slice(0, 80)}.pdf`,
+      filename: `${pdf.filename
+        .replace(/[^\w.-]+/g, "-")
+        .replace(/\.pdf$/i, "")
+        .slice(0, 80)}.pdf`,
       content: pdf.content,
     };
     const error = await deliver(

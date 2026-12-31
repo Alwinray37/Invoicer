@@ -25,7 +25,9 @@ export function emailHtml({ heading, amount, line, message, button, business }: 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(heading)}</title></head><body style="margin:0;padding:24px 12px;background:#eef0ea"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden">${row(
     "background:#c8f04a;padding:26px 32px",
     `<div style="font-size:20px;font-weight:700">${escape(heading)}</div>${
-      amount ? `<div style="font-size:36px;font-weight:700;line-height:1.3">${escape(amount)}</div>` : ""
+      amount
+        ? `<div style="font-size:36px;font-weight:700;line-height:1.3">${escape(amount)}</div>`
+        : ""
     }${line ? `<div style="font-size:15px">${escape(line)}</div>` : ""}`,
   )}${row(
     "padding:28px 32px 0;font-size:16px;line-height:1.55",
@@ -56,6 +58,10 @@ export function emailText({ heading, amount, line, message, button }: EmailConte
 /** `"Harbor Studio" <invoices@example.com>`, with nothing that could add a header. */
 export function fromHeader(business: string, emailFrom: string) {
   const address = emailFrom.match(/<([^<>]+)>/)?.[1] ?? emailFrom.trim();
-  const name = business.replace(/[^\p{L}\p{N} .,&'-]/gu, "").trim().slice(0, 80) || "Invoicer";
+  const name =
+    business
+      .replace(/[^\p{L}\p{N} .,&'-]/gu, "")
+      .trim()
+      .slice(0, 80) || "Invoicer";
   return `"${name}" <${address}>`;
 }

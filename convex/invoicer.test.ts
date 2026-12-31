@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
+import { crmCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
 
 const modules = import.meta.glob("./**/*.ts");
 const ISSUER = "https://test.clerk.accounts.dev";
@@ -173,18 +174,47 @@ test("the Supabase import keeps links and order, and runs only once", async () =
     clerkUserId: "user_ray",
     jobs: [
       { id: "j1", name: "Old", ...blankJob, billing_type: null, hourly_rate: 20, currency: null },
-      { id: "j2", name: "New", ...blankJob, billing_type: "flat" as const, hourly_rate: 0, currency: "EUR" },
+      {
+        id: "j2",
+        name: "New",
+        ...blankJob,
+        billing_type: "flat" as const,
+        hourly_rate: 0,
+        currency: "EUR",
+      },
     ],
     invoices: [
       {
-        id: "i1", job_id: "j1", invoice_number: "7", issued_date: "2026-01-05", due_date: null,
-        total_hours: 2, total_amount: 40, status: "partial" as const, notes: null,
-        payable_to: "Ray", payable_details: null,
+        id: "i1",
+        job_id: "j1",
+        invoice_number: "7",
+        issued_date: "2026-01-05",
+        due_date: null,
+        total_hours: 2,
+        total_amount: 40,
+        status: "partial" as const,
+        notes: null,
+        payable_to: "Ray",
+        payable_details: null,
       },
     ],
     work_items: [
-      { job_id: "j1", description: "Billed", date: "2026-01-01", hours: 2, amount: null, invoice_id: "i1" },
-      { job_id: "j1", description: "Open", date: "2026-01-02", hours: 1, amount: 20, invoice_id: null },
+      {
+        job_id: "j1",
+        description: "Billed",
+        date: "2026-01-01",
+        hours: 2,
+        amount: null,
+        invoice_id: "i1",
+      },
+      {
+        job_id: "j1",
+        description: "Open",
+        date: "2026-01-02",
+        hours: 1,
+        amount: 20,
+        invoice_id: null,
+      },
     ],
     payments: [{ invoice_id: "i1", amount: 10, date: "2026-01-06", note: null }],
   };
@@ -202,4 +232,195 @@ test("the Supabase import keeps links and order, and runs only once", async () =
   ]);
 
   await expect(t.mutation(internal.importSupabase.run, data)).rejects.toThrow("already has jobs");
+});
+
+test("a voided invoice keeps its line items even after they are billed again", async () => {
+  const { ray, jobId, a, b, invoiceId, load } = await setupInvoice();
+  await ray.mutation(api.invoices.voidInvoice, { invoiceId });
+  const secondId = await ray.mutation(api.invoices.create, {
+    ...invoiceForm,
+    invoice_number: "INV-2",
+    jobId,
+    itemIds: [a],
+  });
+  await ray.mutation(api.workItems.update, {
+    itemId: a,
+    description: "Changed later",
+    date: "2026-12-02",
+    hours: 5,
+    amount: 0,
+  });
+  await ray.mutation(api.workItems.remove, { itemId: b });
+
+  expect((await load()).workItems).toMatchObject([
+    { _id: a, description: "Build", date: "2026-12-01", hours: 1, amount: 33.33 },
+    { _id: b, description: "Build", date: "2026-12-01", hours: 2, amount: 66.66 },
+  ]);
+  const second = (await ray.query(api.invoices.get, { invoiceId: secondId }))!;
+  expect(second.workItems).toMatchObject([{ description: "Changed later" }]);
+});
+
+test("voiding an invoice twice does not lose its line items", async () => {
+  const { ray, invoiceId, load } = await setupInvoice();
+  await ray.mutation(api.invoices.voidInvoice, { invoiceId });
+  await ray.mutation(api.invoices.voidInvoice, { invoiceId });
+  expect((await load()).workItems).toHaveLength(2);
+});
+
+test("a payment on a voided invoice cannot be edited", async () => {
+  const { ray, invoiceId } = await setupInvoice();
+  const pay = { amount: 5, date: "2026-12-31", note: "" };
+  const paymentId = await ray.mutation(api.payments.add, { invoiceId, ...pay });
+  await ray.mutation(api.invoices.voidInvoice, { invoiceId });
+  await expect(ray.mutation(api.payments.update, { paymentId, ...pay })).rejects.toThrow("Void");
+});
+
+test("a rate change does not reprice work that is already on an invoice", async () => {
+  const { ray, jobId, a, load } = await setupInvoice();
+  await ray.mutation(api.jobs.updateSettings, { jobId, billing_type: "hourly", hourly_rate: 50 });
+  const edit = { itemId: a, date: "2026-12-01", amount: 0 };
+
+  await ray.mutation(api.workItems.update, { ...edit, description: "Fix a typo", hours: 1 });
+  expect((await load()).invoice.total_amount).toBe(99.99);
+
+  await ray.mutation(api.workItems.update, { ...edit, description: "More hours", hours: 2 });
+  const { invoice, workItems } = await load();
+  expect(workItems.map((i) => i.rate)).toEqual([33.33, 33.33]);
+  expect(invoice.total_amount).toBe(133.32);
+});
+
+test("billed items from before rates were saved keep their amount when reworded", async () => {
+  const { t, ray, jobId, a, load } = await setupInvoice();
+  await t.run((ctx) => ctx.db.patch(a, { rate: undefined }));
+  await ray.mutation(api.jobs.updateSettings, { jobId, billing_type: "hourly", hourly_rate: 50 });
+  await ray.mutation(api.workItems.update, {
+    itemId: a,
+    description: "Fix a typo",
+    date: "2026-12-01",
+    hours: 1,
+    amount: 0,
+  });
+  expect((await load()).invoice.total_amount).toBe(99.99);
+});
+
+test("new hours on unbilled work use the job's current rate", async () => {
+  const { ray } = setup();
+  const jobId = await ray.mutation(api.jobs.create, newJob);
+  const item = { description: "Build", date: "2026-12-01", hours: 1, amount: 0 };
+  const itemId = await ray.mutation(api.workItems.add, { jobId, ...item });
+  await ray.mutation(api.jobs.updateSettings, { jobId, billing_type: "hourly", hourly_rate: 50 });
+  await ray.mutation(api.workItems.update, { itemId, ...item });
+  const { workItems } = (await ray.query(api.jobs.dashboard, { jobId }))!;
+  expect(workItems).toMatchObject([{ amount: 50, rate: 50 }]);
+});
+
+test("oversized text is refused everywhere it can be typed", async () => {
+  const { ray, jobId, a, b, invoiceId } = await setupInvoice();
+  const long = "x".repeat(5001);
+  const item = { description: "x", date: "2026-12-01", hours: 1, amount: 1 };
+  const pay = { amount: 5, date: "2026-12-31", note: "" };
+  const paymentId = await ray.mutation(api.payments.add, { invoiceId, ...pay });
+  await ray.mutation(api.invoices.voidInvoice, { invoiceId });
+
+  for (const field of ["name", "client_name", "client_email", "client_address"]) {
+    await expect(
+      ray.mutation(api.jobs.create, { ...newJob, [field]: long }),
+      field,
+    ).rejects.toThrow("too long");
+  }
+  for (const field of ["invoice_number", "payable_to", "payable_details", "notes"]) {
+    await expect(
+      ray.mutation(api.invoices.create, { jobId, itemIds: [a, b], ...invoiceForm, [field]: long }),
+      field,
+    ).rejects.toThrow("too long");
+  }
+  await expect(
+    ray.mutation(api.workItems.add, { jobId, ...item, description: long }),
+  ).rejects.toThrow("too long");
+  await expect(
+    ray.mutation(api.workItems.update, { itemId: a, ...item, description: long }),
+  ).rejects.toThrow("too long");
+
+  const fresh = await ray.mutation(api.invoices.create, { jobId, itemIds: [a], ...invoiceForm });
+  await expect(
+    ray.mutation(api.payments.add, { invoiceId: fresh, ...pay, note: long }),
+  ).rejects.toThrow("too long");
+  const second = await ray.mutation(api.payments.add, { invoiceId: fresh, ...pay });
+  await expect(
+    ray.mutation(api.payments.update, { paymentId: second, ...pay, note: long }),
+  ).rejects.toThrow("too long");
+  expect(paymentId).toBeTruthy();
+});
+
+test("a job needs a real currency code", async () => {
+  const { ray } = setup();
+  for (const currency of ["", "usd", "DOLLARS", "<b>"]) {
+    await expect(ray.mutation(api.jobs.create, { ...newJob, currency })).rejects.toThrow(
+      "currency",
+    );
+  }
+});
+
+test("impossible numbers and dates are refused", async () => {
+  const { ray } = setup();
+  const jobId = await ray.mutation(api.jobs.create, newJob);
+  const item = { jobId, description: "x", date: "2026-12-01", hours: 1, amount: 1 };
+  for (const hours of [-1, NaN, Infinity, 1e12]) {
+    await expect(ray.mutation(api.workItems.add, { ...item, hours })).rejects.toThrow("hours");
+  }
+  for (const date of ["", "2026-02-30", "12/01/2026", "2026-1-1"]) {
+    await expect(ray.mutation(api.workItems.add, { ...item, date })).rejects.toThrow("date");
+  }
+  await expect(ray.mutation(api.workItems.add, { ...item, description: "  " })).rejects.toThrow(
+    "description",
+  );
+  await expect(ray.mutation(api.jobs.create, { ...newJob, hourly_rate: -1 })).rejects.toThrow(
+    "rate",
+  );
+});
+
+test("every public function refuses a visitor who is not signed in", async () => {
+  const { t, ray, jobId, a, invoiceId } = await setupInvoice();
+  const pay = { amount: 5, date: "2026-12-31", note: "" };
+  const paymentId = await ray.mutation(api.payments.add, { invoiceId, ...pay });
+  const item = { description: "x", date: "2026-12-01", hours: 1, amount: 1 };
+  const calls: Record<string, () => Promise<unknown>> = {
+    "jobs.list": () => t.query(api.jobs.list),
+    "jobs.dashboard": () => t.query(api.jobs.dashboard, { jobId }),
+    "jobs.create": () => t.mutation(api.jobs.create, newJob),
+    "jobs.updateSettings": () =>
+      t.mutation(api.jobs.updateSettings, { jobId, billing_type: "flat", hourly_rate: 1 }),
+    "invoices.get": () => t.query(api.invoices.get, { invoiceId }),
+    "invoices.create": () =>
+      t.mutation(api.invoices.create, { jobId, itemIds: [a], ...invoiceForm }),
+    "invoices.voidInvoice": () => t.mutation(api.invoices.voidInvoice, { invoiceId }),
+    "payments.add": () => t.mutation(api.payments.add, { invoiceId, ...pay }),
+    "payments.update": () => t.mutation(api.payments.update, { paymentId, ...pay }),
+    "workItems.add": () => t.mutation(api.workItems.add, { jobId, ...item }),
+    "workItems.update": () => t.mutation(api.workItems.update, { itemId: a, ...item }),
+    "workItems.remove": () => t.mutation(api.workItems.remove, { itemId: a }),
+    ...crmCalls(t, await setupCrm(ray)),
+    "account.overview": () => t.query(api.account.overview),
+    "account.prepare": () => t.mutation(api.account.prepare),
+    "account.saveSettings": () => t.mutation(api.account.saveSettings, settings),
+    "clients.create": () => t.mutation(api.clients.create, newClient),
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    await expect(call(), name).rejects.toThrow("sign in");
+  }
+
+  // These two are what a client's link opens. crm.test.ts checks what they show.
+  const forClients = ["share.get", "share.opened"];
+
+  // A new public function has to be added to the list above.
+  const isPublic = (fn: unknown) => Boolean((fn as { isPublic?: boolean })?.isPublic);
+  const found: string[] = [];
+  for (const [path, load] of Object.entries(modules)) {
+    if (path.includes("_generated") || path.includes(".test.")) continue;
+    const exports = (await load()) as Record<string, unknown>;
+    for (const [name, fn] of Object.entries(exports)) {
+      if (isPublic(fn)) found.push(`${path.slice(2, -3)}.${name}`);
+    }
+  }
+  expect(found.sort()).toEqual([...Object.keys(calls), ...forClients].sort());
 });

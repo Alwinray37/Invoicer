@@ -1,8 +1,8 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { checkNumber, checkText } from "./billing";
-import { checkEmail, checkLength } from "./text";
+import { checkNumber, checkOptionalText, checkText, MAX_LINE } from "./billing";
+import { checkEmail } from "./text";
 
 type ClientInput = {
   name: string;
@@ -16,15 +16,18 @@ type ClientInput = {
 
 export function checkClient(input: ClientInput): ClientInput {
   const { terms_days } = input;
-  if (terms_days !== null && (!Number.isInteger(terms_days) || terms_days < 0 || terms_days > 365)) {
+  if (
+    terms_days !== null &&
+    (!Number.isInteger(terms_days) || terms_days < 0 || terms_days > 365)
+  ) {
     throw new ConvexError("Please enter valid payment terms.");
   }
   return {
-    name: checkLength(checkText(input.name, "client name").trim(), "client name", 200),
-    contact_name: checkLength(input.contact_name.trim(), "contact name", 200),
+    name: checkText(input.name, "client name", MAX_LINE).trim(),
+    contact_name: checkOptionalText(input.contact_name.trim(), "contact name", MAX_LINE),
     email: input.email.trim() && checkEmail(input.email),
-    phone: checkLength(input.phone.trim(), "phone number", 50),
-    address: checkLength(input.address.trim(), "address", 1000),
+    phone: checkOptionalText(input.phone.trim(), "phone number", 50),
+    address: checkOptionalText(input.address.trim(), "address", 1000),
     hourly_rate: input.hourly_rate === null ? null : checkNumber(input.hourly_rate, "rate"),
     terms_days,
   };

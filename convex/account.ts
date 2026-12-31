@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireOwner } from "./lib/access";
-import { checkNumber } from "./lib/billing";
+import { checkNumber, checkOptionalText, MAX_LINE, checkCurrency } from "./lib/billing";
 import {
   jobInvoices,
   jobMoney,
@@ -13,7 +13,7 @@ import {
 import { canSendEmail } from "./lib/canSendEmail";
 import { linkClients } from "./lib/clients";
 import { docFields, findSettings, loadSettings, settingsFields, statusOf } from "./lib/defaults";
-import { checkEmail, checkLength } from "./lib/text";
+import { checkEmail } from "./lib/text";
 import schema, { invoiceStatus, jobStatus } from "./schema";
 
 const clientDoc = schema.tables.clients.validator.extend(docFields("clients"));
@@ -92,7 +92,10 @@ export const overview = query({
 
     const loaded = await Promise.all(
       jobs.map(async (job) => {
-        const [invoices, items] = await Promise.all([jobInvoices(ctx, job), unbilledItems(ctx, job)]);
+        const [invoices, items] = await Promise.all([
+          jobInvoices(ctx, job),
+          unbilledItems(ctx, job),
+        ]);
         return { job, invoices, money: jobMoney(job, items, invoices) };
       }),
     );
@@ -175,15 +178,19 @@ export const saveSettings = mutation({
     if (!Number.isInteger(args.terms_days) || args.terms_days < 0 || args.terms_days > 365) {
       throw new ConvexError("Please enter valid payment terms.");
     }
-    if (!/^[A-Z]{3}$/.test(args.currency)) throw new ConvexError("Please choose a currency.");
+    checkCurrency(args.currency);
     const settings = {
       ...args,
-      business_name: checkLength(args.business_name.trim(), "business name", 200),
+      business_name: checkOptionalText(args.business_name.trim(), "business name", MAX_LINE),
       email: args.email.trim() && checkEmail(args.email),
-      address: checkLength(args.address, "address", 1000),
-      payment_details: checkLength(args.payment_details, "payment details", 2000),
-      next_invoice_number: checkLength(args.next_invoice_number.trim(), "invoice number", 50),
-      next_estimate_number: checkLength(args.next_estimate_number.trim(), "estimate number", 50),
+      address: checkOptionalText(args.address, "address", 1000),
+      payment_details: checkOptionalText(args.payment_details, "payment details", 2000),
+      next_invoice_number: checkOptionalText(args.next_invoice_number.trim(), "invoice number", 50),
+      next_estimate_number: checkOptionalText(
+        args.next_estimate_number.trim(),
+        "estimate number",
+        50,
+      ),
       hourly_rate: checkNumber(args.hourly_rate, "rate"),
     };
     const row = await findSettings(ctx, owner);

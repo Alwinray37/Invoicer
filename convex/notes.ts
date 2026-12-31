@@ -4,13 +4,16 @@ import { requireJob, requireOwner } from "./lib/access";
 import { record } from "./lib/activity";
 import { checkText } from "./lib/billing";
 import { requireOwned } from "./lib/owned";
-import { checkLength } from "./lib/text";
 
-const checkNote = (text: string) => checkLength(checkText(text, "note").trim(), "note", 5000);
+const checkNote = (text: string) => checkText(text, "note", 5000).trim();
 
 /** A note belongs to a job (and so to its client), or to a client alone. */
 export const add = mutation({
-  args: { jobId: v.optional(v.id("jobs")), clientId: v.optional(v.id("clients")), text: v.string() },
+  args: {
+    jobId: v.optional(v.id("jobs")),
+    clientId: v.optional(v.id("clients")),
+    text: v.string(),
+  },
   returns: v.null(),
   handler: async (ctx, { jobId, clientId, text }) => {
     const owner = await requireOwner(ctx);

@@ -3,7 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { env, internalMutation, type MutationCtx } from "./_generated/server";
 import { requireInvoice, requireOwner } from "./lib/access";
 import { record } from "./lib/activity";
-import { checkText, sum } from "./lib/billing";
+import { checkText, sum, MAX_LINE } from "./lib/billing";
 import { isOpen } from "./lib/book";
 import { canSendEmail } from "./lib/canSendEmail";
 import { loadSettings } from "./lib/defaults";
@@ -11,7 +11,7 @@ import { emailHtml, emailText, fromHeader } from "./lib/emailTemplate";
 import { issueEstimate, issueInvoice } from "./lib/issue";
 import { requireOwned } from "./lib/owned";
 import { shareUrl } from "./lib/share";
-import { checkEmail, checkLength, formatMoney, longDate } from "./lib/text";
+import { checkEmail, formatMoney, longDate } from "./lib/text";
 
 const DAY = 24 * 60 * 60 * 1000;
 const DAILY_LIMIT = 50; // for each account
@@ -58,12 +58,10 @@ async function reserve(
 
   const settings = await loadSettings(ctx, owner);
   const to = checkEmail(mail.to);
-  const subject = checkLength(
-    checkText(mail.subject, "subject").replace(/[\r\n]+/g, " ").trim(),
-    "subject",
-    200,
-  );
-  checkLength(checkText(mail.content.message, "message"), "message", 5000);
+  const subject = checkText(mail.subject, "subject", MAX_LINE)
+    .replace(/[\r\n]+/g, " ")
+    .trim();
+  checkText(mail.content.message, "message", 5000);
   const content = { ...mail.content, business: settings.business_name };
   const emailId = await ctx.db.insert("emails", {
     owner,

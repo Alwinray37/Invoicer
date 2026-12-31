@@ -42,7 +42,7 @@ export const update = mutation({
     await ctx.db.patch(item._id, {
       description: checkText(input.description, "description"),
       date: checkDate(input.date),
-      ...priceItem(job, input),
+      ...priceItem(job, input, item.invoice_id ? item : undefined),
     });
 
     const invoiceId = item.invoice_id;

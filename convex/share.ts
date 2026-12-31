@@ -87,10 +87,13 @@ export const get = query({
       },
     };
     if (invoice) {
-      const items = await ctx.db
-        .query("work_items")
-        .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
-        .collect();
+      // A void invoice shows the copy it kept, because its items were let go.
+      const items =
+        invoice.voided_items ??
+        (await ctx.db
+          .query("work_items")
+          .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
+          .collect());
       const payments = await ctx.db
         .query("payments")
         .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
@@ -199,7 +202,11 @@ export const opened = mutation({
 });
 
 export const saveToken = internalMutation({
-  args: { kind: v.union(v.literal("invoice"), v.literal("estimate")), id: v.string(), token: v.string() },
+  args: {
+    kind: v.union(v.literal("invoice"), v.literal("estimate")),
+    id: v.string(),
+    token: v.string(),
+  },
   returns: v.string(),
   handler: async (ctx, { kind, id, token }) => {
     if (kind === "invoice") {

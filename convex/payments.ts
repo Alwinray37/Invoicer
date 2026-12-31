@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { requireInvoice } from "./lib/access";
 import { record } from "./lib/activity";
-import { checkDate, checkPositive, refreshStatus } from "./lib/billing";
+import { checkDate, checkOptionalText, checkPositive, refreshStatus } from "./lib/billing";
 import { formatMoney } from "./lib/text";
 
 const paymentFields = { amount: v.number(), date: v.string(), note: v.string() };
@@ -22,7 +22,7 @@ export const add = mutation({
       invoice_id: invoice._id,
       amount: checkPositive(amount, "payment amount"),
       date: checkDate(date),
-      note,
+      note: checkOptionalText(note, "note"),
     });
     await refreshStatus(ctx, invoice._id);
     await record(ctx, job.owner, job, {
@@ -46,7 +46,7 @@ export const update = mutation({
     await ctx.db.patch(payment._id, {
       amount: checkPositive(amount, "payment amount"),
       date: checkDate(date),
-      note,
+      note: checkOptionalText(note, "note"),
     });
     await refreshStatus(ctx, invoice._id);
     return null;

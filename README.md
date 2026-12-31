@@ -38,7 +38,10 @@ src/
 ├── lib/
 │   ├── convex.js             # Convex client + error messages
 │   ├── dates.js              # Shows saved dates without shifting the day
-│   └── generatePDF.js        # PDF invoice generation logic
+│   ├── generatePDF.js        # PDF invoice generation logic
+│   └── totals.js             # Job totals and invoice balance
+├── components/
+│   └── ErrorBoundary.jsx     # Shown instead of a blank page after a crash
 ├── pages/
 │   ├── AuthPage.jsx          # Clerk sign in / sign up
 │   ├── JobsPage.jsx          # Job listing + create job
@@ -113,8 +116,20 @@ into production.
 ### Checks
 
 ```bash
-npm test            # backend tests
+npm test            # backend, totals and PDF tests
 npm run typecheck
+npm audit           # known security problems in packages
+```
+
+Every pull request runs the tests, the typecheck and a build.
+
+### Backups
+
+Convex keeps a manual backup for 7 days (dashboard > Settings > Backups).
+Scheduled backups need a paid Convex plan. For a copy you keep yourself:
+
+```bash
+npx convex export --prod --path ~/Downloads
 ```
 
 ---
@@ -208,10 +223,12 @@ worked or a manually priced item for a flat-fee job.
 | `date` | string | Date the work or charge applies to. Required. |
 | `hours` | number | Number of hours. Defaults to `0`; flat-fee items may use `0`. |
 | `amount` | number | Billable amount. For hourly work this is normally calculated from the job rate. |
+| `rate` | number | Hourly rate `amount` came from. Missing on typed amounts and older items. |
 | `invoice_id` | id or null | Invoice containing the item; `null` until invoiced. |
 
 Creating an invoice sets `invoice_id` on its selected work items. Voiding an
-invoice clears it, so those items can be invoiced again.
+invoice clears it, so those items can be invoiced again. Editing an item that is
+on an invoice keeps its original rate, even if the job's rate has changed since.
 
 ### Invoice
 
@@ -230,6 +247,7 @@ the information needed to generate a PDF invoice.
 | `notes` | string | Additional invoice or payment-term notes. Optional. |
 | `payable_to` | string | Name or business that should receive payment. |
 | `payable_details` | string | Payment instructions, such as bank or account details. Optional. |
+| `voided_items` | list | Copy of the line items, saved when the invoice is voided. |
 
 An invoice must contain at least one work item. Its totals are calculated
 from the selected items when it is created and recalculated when an invoiced

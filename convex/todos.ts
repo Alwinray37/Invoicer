@@ -3,12 +3,11 @@ import { mutation } from "./_generated/server";
 import { requireJob, requireOwner } from "./lib/access";
 import { checkDate, checkText } from "./lib/billing";
 import { requireOwned } from "./lib/owned";
-import { checkLength } from "./lib/text";
 
 const fields = { text: v.string(), due_date: v.string() };
 
 const check = (input: { text: string; due_date: string }) => ({
-  text: checkLength(checkText(input.text, "to-do").trim(), "to-do", 500),
+  text: checkText(input.text, "to-do", 500).trim(),
   due_date: input.due_date && checkDate(input.due_date),
 });
 

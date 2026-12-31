@@ -7,6 +7,7 @@ import { generateInvoicePDF } from '../lib/generatePDF'
 import NotFound from './NotFound'
 import { format } from 'date-fns'
 import { formatDate } from '../lib/dates'
+import { invoiceBalance } from '../lib/totals'
 
 export default function InvoicePage() {
   const { jobId, invoiceId } = useParams()
@@ -57,7 +58,11 @@ export default function InvoicePage() {
       return null
     }
 
-    return parsedHours * Number(currentJob?.hourly_rate || 0)
+    // Billed work keeps the rate it was billed at, even if the job's rate changed.
+    if (editingItem && editingItem.rate == null && parsedHours === editingItem.hours) {
+      return Number(editingItem.amount)
+    }
+    return parsedHours * Number(editingItem?.rate ?? currentJob?.hourly_rate ?? 0)
   }
 
   function getDisplayedAmount(formState, currentJob = job) {
@@ -224,8 +229,7 @@ export default function InvoicePage() {
     )
   }
 
-  const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0)
-  const balance = Number(invoice.total_amount) - totalPaid
+  const { paid: totalPaid, balance } = invoiceBalance(invoice, payments)
   const pctPaid = invoice.total_amount > 0 ? (totalPaid / invoice.total_amount) * 100 : 0
 
   return (
@@ -295,6 +299,9 @@ export default function InvoicePage() {
           <div className="md:col-span-2 space-y-6">
             <div className="card animate-fade-up-delay-1">
               <h2 className="font-display font-semibold text-sm uppercase tracking-widest text-muted mb-4">Work Items</h2>
+              {invoice.status === 'void' && workItems.length === 0 && (
+                <p className="text-sm text-muted py-2">This invoice was voided before line items were kept.</p>
+              )}
               <div className="space-y-0 divide-y divide-border">
                 {workItems.map(item => (
                   <div key={item._id} className="flex items-center gap-3 py-3 group">
@@ -306,7 +313,9 @@ export default function InvoicePage() {
                         : 'Manual'}
                     </span>
                     <span className="text-sm font-mono font-medium w-24 text-right">{job.currency} {getItemAmount(item).toFixed(2)}</span>
-                    <button onClick={() => startEditItem(item)} className="opacity-0 group-hover:opacity-100 text-muted hover:text-ink text-xs transition-all ml-2">Edit</button>
+                    {invoice.status !== 'void' && (
+                      <button onClick={() => startEditItem(item)} className="opacity-0 group-hover:opacity-100 text-muted hover:text-ink text-xs transition-all ml-2">Edit</button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -314,7 +323,7 @@ export default function InvoicePage() {
                 <span className="text-xs font-mono text-muted">
                   {getBillingType() === 'flat'
                     ? `${workItems.length} flat-fee item${workItems.length === 1 ? '' : 's'}`
-                    : `${Number(invoice.total_hours || 0).toFixed(2)} hours @ ${job.currency} ${job.hourly_rate}/hr`}
+                    : `${Number(invoice.total_hours || 0).toFixed(2)} hours`}
                 </span>
                 <span className="font-mono font-bold text-sm">{job.currency} {Number(invoice.total_amount).toFixed(2)}</span>
               </div>

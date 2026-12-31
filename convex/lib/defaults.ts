@@ -48,6 +48,16 @@ export function nextNumber(value: string) {
   return before + (BigInt(digits) + 1n).toString().padStart(digits.length, "0") + after;
 }
 
-export const docFields = <T extends "jobs" | "clients" | "work_items" | "invoices" | "payments" | "estimates" | "todos" | "activity">(
+export const docFields = <
+  T extends
+    | "jobs"
+    | "clients"
+    | "work_items"
+    | "invoices"
+    | "payments"
+    | "estimates"
+    | "todos"
+    | "activity",
+>(
   table: T,
 ) => ({ _id: v.id(table), _creationTime: v.number() });

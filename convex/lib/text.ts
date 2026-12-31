@@ -1,14 +1,10 @@
+import { checkOptionalText } from "./billing";
 import { ConvexError } from "convex/values";
-
-export function checkLength(value: string, label: string, max: number) {
-  if (value.length > max) throw new ConvexError(`That ${label} is too long.`);
-  return value;
-}
 
 /** One plain address. Lists and "Name <address>" are refused on purpose. */
 export function checkEmail(value: string) {
-  const email = value.trim();
-  if (email.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) {
+  const email = checkOptionalText(value.trim(), "email address", 254);
+  if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) {
     throw new ConvexError("Please enter a valid email address.");
   }
   return email;

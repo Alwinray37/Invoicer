@@ -3,12 +3,20 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireJob, requireOwner } from "./lib/access";
 import { record } from "./lib/activity";
-import { checkDate, checkPositive, checkText, invoiceTotals, round2, sum } from "./lib/billing";
+import {
+  checkDate,
+  checkOptionalText,
+  checkPositive,
+  checkText,
+  invoiceTotals,
+  round2,
+  sum,
+} from "./lib/billing";
 import { jobInvoices, ownedJobs, suggestNumber } from "./lib/book";
 import { docFields, findSettings, loadSettings } from "./lib/defaults";
 import { issueEstimate } from "./lib/issue";
 import { findOwned, requireOwned } from "./lib/owned";
-import { addDays, checkLength, formatMoney } from "./lib/text";
+import { addDays, formatMoney } from "./lib/text";
 import schema from "./schema";
 
 const formFields = {
@@ -66,11 +74,7 @@ async function checkForm(
   },
   except?: Id<"estimates">,
 ) {
-  const estimate_number = checkLength(
-    checkText(form.estimate_number, "estimate number").trim(),
-    "estimate number",
-    50,
-  );
+  const estimate_number = checkText(form.estimate_number, "estimate number", 50).trim();
   const others = await ctx.db
     .query("estimates")
     .withIndex("by_owner", (q) => q.eq("owner", owner))
@@ -81,11 +85,7 @@ async function checkForm(
   if (form.items.length === 0) throw new ConvexError("Please add at least one line.");
   if (form.items.length > 100) throw new ConvexError("An estimate can have up to 100 lines.");
   const items = form.items.map((item) => ({
-    description: checkLength(
-      checkText(item.description, "description for each line").trim(),
-      "description",
-      1000,
-    ),
+    description: checkText(item.description, "description for each line", 1000).trim(),
     amount: checkPositive(item.amount, "amount for each line"),
   }));
   return {
@@ -93,7 +93,7 @@ async function checkForm(
     items,
     total_amount: checkPositive(sum(items.map((i) => i.amount)), "total"),
     good_until: form.good_until && checkDate(form.good_until, "good until date"),
-    terms: checkLength(form.terms, "terms", 5000),
+    terms: checkOptionalText(form.terms, "terms", 5000),
   };
 }
 
