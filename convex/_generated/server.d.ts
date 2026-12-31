@@ -31,6 +31,10 @@ type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly CLERK_JWT_ISSUER_DOMAIN: string;
+  readonly RESEND_API_KEY?: string;
+  readonly EMAIL_FROM?: string;
+  readonly EMAIL_ACCOUNTS?: string;
+  readonly APP_URL?: string;
 };
 
 /**

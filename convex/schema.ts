@@ -8,10 +8,38 @@ export const invoiceStatus = v.union(
   v.literal("partial"),
   v.literal("paid"),
   v.literal("void"),
+  // Saved but not sent. Its work items are held for it, so they can't be billed twice.
+  v.literal("draft"),
+);
+
+export const jobStatus = v.union(
+  v.literal("lead"),
+  v.literal("quoted"),
+  v.literal("active"),
+  v.literal("done"),
+  v.literal("archived"),
+);
+
+export const estimateStatus = v.union(
+  v.literal("draft"),
+  v.literal("sent"),
+  v.literal("accepted"),
+);
+
+export const activityKind = v.union(
+  v.literal("note"),
+  v.literal("email"),
+  v.literal("opened"),
+  v.literal("payment"),
+  v.literal("estimate"),
+  v.literal("invoice"),
 );
 
 // Field names match the old Supabase columns. Convex adds `_id` and
 // `_creationTime` to every document. Dates are "YYYY-MM-DD" strings.
+//
+// Fields added after launch are optional, because older and imported rows don't
+// have them. `convex/lib/defaults.ts` says what a missing one means.
 export default defineSchema({
   jobs: defineTable({
     // Clerk identity (`tokenIdentifier`) of the user who owns the job. Work
@@ -24,6 +52,30 @@ export default defineSchema({
     billing_type: billingType,
     hourly_rate: v.number(),
     currency: v.string(),
+    // Missing until `account.prepare` has matched the job to a client. The
+    // client_* fields above are a copy, kept in step by `clients.update`.
+    client_id: v.optional(v.id("clients")),
+    status: v.optional(jobStatus),
+    due_date: v.optional(v.string()),
+    done_date: v.optional(v.string()),
+    // The agreed price. Hours are only known for hourly estimates.
+    estimate_amount: v.optional(v.number()),
+    estimate_hours: v.optional(v.number()),
+  })
+    .index("by_owner", ["owner"])
+    .index("by_owner_and_client_id", ["owner", "client_id"]),
+
+  clients: defineTable({
+    owner: v.string(),
+    name: v.string(),
+    contact_name: v.string(),
+    email: v.string(),
+    phone: v.string(),
+    address: v.string(),
+    // null means "use the default from Settings".
+    hourly_rate: v.union(v.number(), v.null()),
+    terms_days: v.union(v.number(), v.null()),
+    last_contact: v.union(v.number(), v.null()), // ms timestamp
   }).index("by_owner", ["owner"]),
 
   work_items: defineTable({
@@ -36,6 +88,7 @@ export default defineSchema({
     invoice_id: v.union(v.id("invoices"), v.null()),
   })
     .index("by_job_id_and_date", ["job_id", "date"])
+    .index("by_job_id_and_invoice_id", ["job_id", "invoice_id"])
     .index("by_invoice_id_and_date", ["invoice_id", "date"]),
 
   invoices: defineTable({
@@ -49,7 +102,14 @@ export default defineSchema({
     notes: v.string(),
     payable_to: v.string(),
     payable_details: v.string(),
-  }).index("by_job_id", ["job_id"]),
+    sent_at: v.optional(v.number()),
+    // Secret in the link clients open. Missing until a link is made.
+    share_token: v.optional(v.string()),
+    last_reminder: v.optional(v.string()), // date of the last automatic reminder
+  })
+    .index("by_job_id", ["job_id"])
+    .index("by_share_token", ["share_token"])
+    .index("by_due_date", ["due_date"]),
 
   payments: defineTable({
     invoice_id: v.id("invoices"),
@@ -57,4 +117,77 @@ export default defineSchema({
     date: v.string(),
     note: v.string(),
   }).index("by_invoice_id_and_date", ["invoice_id", "date"]),
+
+  estimates: defineTable({
+    owner: v.string(),
+    job_id: v.id("jobs"),
+    estimate_number: v.string(),
+    items: v.array(v.object({ description: v.string(), amount: v.number() })),
+    total_amount: v.number(),
+    good_until: v.string(),
+    terms: v.string(),
+    status: estimateStatus,
+    sent_at: v.optional(v.number()),
+    accepted_date: v.optional(v.string()),
+    share_token: v.optional(v.string()),
+  })
+    .index("by_owner", ["owner"])
+    .index("by_job_id", ["job_id"])
+    .index("by_share_token", ["share_token"]),
+
+  todos: defineTable({
+    owner: v.string(),
+    job_id: v.union(v.id("jobs"), v.null()),
+    text: v.string(),
+    due_date: v.string(), // "" when there is no date
+    done: v.boolean(),
+  })
+    .index("by_owner_and_done", ["owner", "done"])
+    .index("by_job_id", ["job_id"]),
+
+  // Notes and contact history, shown on the job, client, invoice and estimate.
+  activity: defineTable({
+    owner: v.string(),
+    client_id: v.union(v.id("clients"), v.null()),
+    job_id: v.union(v.id("jobs"), v.null()),
+    invoice_id: v.union(v.id("invoices"), v.null()),
+    estimate_id: v.union(v.id("estimates"), v.null()),
+    kind: activityKind,
+    title: v.string(),
+    detail: v.string(),
+    // Only for "opened": how often, and when last.
+    count: v.optional(v.number()),
+    last_at: v.optional(v.number()),
+  })
+    .index("by_job_id", ["job_id"])
+    .index("by_client_id", ["client_id"])
+    .index("by_invoice_id_and_kind", ["invoice_id", "kind"])
+    .index("by_estimate_id_and_kind", ["estimate_id", "kind"]),
+
+  // One row per user. No row yet means the defaults in lib/defaults.ts.
+  settings: defineTable({
+    owner: v.string(),
+    business_name: v.string(),
+    email: v.string(),
+    address: v.string(),
+    payment_details: v.string(),
+    terms_days: v.number(),
+    next_invoice_number: v.string(),
+    next_estimate_number: v.string(),
+    currency: v.string(),
+    billing_type: billingType,
+    hourly_rate: v.number(),
+    remind_on_due: v.boolean(),
+    remind_weekly: v.boolean(),
+    notify_opened: v.boolean(),
+  }).index("by_owner", ["owner"]),
+
+  // Every email the app tried to send. Also what the daily limits count.
+  emails: defineTable({
+    owner: v.string(),
+    to: v.string(),
+    subject: v.string(),
+    status: v.union(v.literal("sending"), v.literal("sent"), v.literal("failed")),
+    error: v.string(),
+  }).index("by_owner", ["owner"]),
 });

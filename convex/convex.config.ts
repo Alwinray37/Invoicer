@@ -5,6 +5,14 @@ import { v } from "convex/values";
 const app = defineApp({
   env: {
     CLERK_JWT_ISSUER_DOMAIN: v.string(),
+
+    // Sending email from the app. Optional: without the first three, the
+    // app offers the user's own mail app instead.
+    RESEND_API_KEY: v.optional(v.string()),
+    EMAIL_FROM: v.optional(v.string()), // an address on a domain verified in Resend
+    EMAIL_ACCOUNTS: v.optional(v.string()), // Clerk user ids allowed to send, or "*"
+    // Where the site lives, for links in emails. No trailing slash.
+    APP_URL: v.optional(v.string()),
   },
 });
 

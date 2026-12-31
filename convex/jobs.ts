@@ -1,8 +1,14 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { findOwnedJob, requireJob, requireOwner } from "./lib/access";
-import { checkNumber, checkText, sum } from "./lib/billing";
-import schema, { billingType } from "./schema";
+import { record } from "./lib/activity";
+import { checkDate, checkNumber, checkText } from "./lib/billing";
+import { jobInvoices, jobMoney, moneyValidator } from "./lib/book";
+import { linkClients } from "./lib/clients";
+import { docFields } from "./lib/defaults";
+import { requireOwned } from "./lib/owned";
+import { checkEmail, checkLength } from "./lib/text";
+import schema, { billingType, jobStatus } from "./schema";
 
 const jobDoc = schema.tables.jobs.validator.extend({
   _id: v.id("jobs"),
@@ -31,7 +37,7 @@ export const list = query({
   },
 });
 
-/** Everything the job dashboard shows, in one live query. */
+/** Everything the job page shows, in one live query. */
 export const dashboard = query({
   // A plain string because it comes from the URL. A malformed id returns null.
   args: { jobId: v.string() },
@@ -41,6 +47,11 @@ export const dashboard = query({
       job: jobDoc,
       workItems: v.array(workItemDoc),
       invoices: v.array(invoiceDoc.extend({ paid: v.number() })),
+      money: moneyValidator,
+      client: v.union(v.null(), schema.tables.clients.validator.extend(docFields("clients"))),
+      estimates: v.array(schema.tables.estimates.validator.extend(docFields("estimates"))),
+      todos: v.array(schema.tables.todos.validator.extend(docFields("todos"))),
+      activity: v.array(schema.tables.activity.validator.extend(docFields("activity"))),
     }),
   ),
   handler: async (ctx, args) => {
@@ -53,24 +64,32 @@ export const dashboard = query({
       .withIndex("by_job_id_and_date", (q) => q.eq("job_id", job._id))
       .order("desc")
       .collect();
-    const invoices = await ctx.db
-      .query("invoices")
-      .withIndex("by_job_id", (q) => q.eq("job_id", job._id))
-      .order("desc")
-      .collect();
+    const invoices = await jobInvoices(ctx, job);
 
     return {
       job,
       workItems,
-      invoices: await Promise.all(
-        invoices.map(async (invoice) => {
-          const payments = await ctx.db
-            .query("payments")
-            .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
-            .collect();
-          return { ...invoice, paid: sum(payments.map((p) => p.amount)) };
-        }),
+      invoices,
+      money: jobMoney(
+        job,
+        workItems.filter((item) => !item.invoice_id),
+        invoices,
       ),
+      client: job.client_id ? await ctx.db.get(job.client_id) : null,
+      estimates: await ctx.db
+        .query("estimates")
+        .withIndex("by_job_id", (q) => q.eq("job_id", job._id))
+        .order("desc")
+        .collect(),
+      todos: await ctx.db
+        .query("todos")
+        .withIndex("by_job_id", (q) => q.eq("job_id", job._id))
+        .collect(),
+      activity: await ctx.db
+        .query("activity")
+        .withIndex("by_job_id", (q) => q.eq("job_id", job._id))
+        .order("desc")
+        .take(30),
     };
   },
 });
@@ -84,16 +103,43 @@ export const create = mutation({
     billing_type: billingType,
     hourly_rate: v.number(),
     currency: v.string(),
+    // Pick a client, or leave this out and the typed name finds or makes one.
+    clientId: v.optional(v.id("clients")),
+    status: v.optional(jobStatus),
+    due_date: v.optional(v.string()),
+    note: v.optional(v.string()),
   },
   returns: v.id("jobs"),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { clientId, note, ...args }) => {
     const owner = await requireOwner(ctx);
-    return await ctx.db.insert("jobs", {
+    const client = clientId ? await requireOwned(ctx, "clients", clientId) : null;
+    const jobId = await ctx.db.insert("jobs", {
       ...args,
+      ...(client
+        ? {
+            client_id: client._id,
+            client_name: client.name,
+            client_email: client.email,
+            client_address: client.address,
+          }
+        : {
+            client_name: checkLength(args.client_name.trim(), "client name", 200),
+            client_email: args.client_email.trim() && checkEmail(args.client_email),
+            client_address: checkLength(args.client_address, "address", 1000),
+          }),
       owner,
-      name: checkText(args.name, "job name"),
+      name: checkLength(checkText(args.name, "job name"), "job name", 200),
       hourly_rate: checkNumber(args.hourly_rate, "rate"),
+      status: args.status ?? "active",
+      due_date: args.due_date && checkDate(args.due_date, "due date"),
     });
+    if (!client) await linkClients(ctx, owner);
+    if (note?.trim()) {
+      const job = await ctx.db.get(jobId);
+      const detail = checkLength(note.trim(), "note", 5000);
+      await record(ctx, owner, job, { kind: "note", title: "Note", detail });
+    }
+    return jobId;
   },
 });
 
@@ -105,6 +151,70 @@ export const updateSettings = mutation({
     await ctx.db.patch(job._id, {
       billing_type,
       hourly_rate: checkNumber(hourly_rate, "rate"),
+    });
+    return null;
+  },
+});
+
+/** The whole "Edit job" form. */
+export const update = mutation({
+  args: {
+    jobId: v.id("jobs"),
+    name: v.string(),
+    clientId: v.union(v.id("clients"), v.null()),
+    due_date: v.string(),
+    billing_type: billingType,
+    hourly_rate: v.number(),
+    currency: v.string(),
+    estimate_amount: v.union(v.number(), v.null()),
+    estimate_hours: v.union(v.number(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { jobId, clientId, ...args }) => {
+    const job = await requireJob(ctx, jobId);
+    const client = clientId ? await requireOwned(ctx, "clients", clientId) : null;
+    if (!/^[A-Z]{3}$/.test(args.currency)) throw new ConvexError("Please choose a currency.");
+    if (args.currency !== job.currency) {
+      const billed = await ctx.db
+        .query("invoices")
+        .withIndex("by_job_id", (q) => q.eq("job_id", job._id))
+        .first();
+      if (billed) throw new ConvexError("This job has invoices, so its currency can't change.");
+    }
+    await ctx.db.patch(job._id, {
+      name: checkLength(checkText(args.name, "job name"), "job name", 200),
+      due_date: args.due_date && checkDate(args.due_date, "due date"),
+      billing_type: args.billing_type,
+      hourly_rate: checkNumber(args.hourly_rate, "rate"),
+      currency: args.currency,
+      estimate_amount: args.estimate_amount
+        ? checkNumber(args.estimate_amount, "estimate")
+        : undefined,
+      estimate_hours: args.estimate_hours
+        ? checkNumber(args.estimate_hours, "number of hours")
+        : undefined,
+      ...(client && {
+        client_id: client._id,
+        client_name: client.name,
+        client_email: client.email,
+        client_address: client.address,
+      }),
+    });
+    return null;
+  },
+});
+
+export const setStatus = mutation({
+  // `today` comes from the browser, because only it knows the user's time zone.
+  args: { jobId: v.id("jobs"), status: jobStatus, today: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { jobId, status, today }) => {
+    const job = await requireJob(ctx, jobId);
+    await ctx.db.patch(job._id, {
+      status,
+      // Archiving a finished job keeps the day it was finished.
+      done_date:
+        status === "done" ? checkDate(today) : status === "archived" ? job.done_date : undefined,
     });
     return null;
   },
