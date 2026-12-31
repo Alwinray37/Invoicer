@@ -165,7 +165,25 @@ export const prepare = mutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    await linkClients(ctx, await requireOwner(ctx));
+    const owner = await requireOwner(ctx);
+    await linkClients(ctx, owner);
+
+    // Before Settings existed, payment details were typed on every invoice.
+    // Start Settings off with the last ones used.
+    if (!(await findSettings(ctx, owner))) {
+      const invoices = (await Promise.all((await ownedJobs(ctx, owner)).map((j) => jobInvoices(ctx, j))))
+        .flat()
+        .sort((a, b) => b._creationTime - a._creationTime);
+      const last = invoices.find((invoice) => invoice.payable_to || invoice.payable_details);
+      if (last) {
+        await ctx.db.insert("settings", {
+          ...(await loadSettings(ctx, owner)),
+          owner,
+          business_name: last.payable_to,
+          payment_details: last.payable_details,
+        });
+      }
+    }
     return null;
   },
 });

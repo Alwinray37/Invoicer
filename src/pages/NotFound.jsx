@@ -1,11 +1,12 @@
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { PageHead } from '../components/ui'
 
-export default function NotFound({ what }) {
-  const navigate = useNavigate()
+export default function NotFound({ what = 'Page', to = '/' }) {
   return (
-    <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-4">
-      <p className="font-display font-semibold">{what} not found</p>
-      <button onClick={() => navigate('/')} className="btn-secondary text-sm">← Back to jobs</button>
-    </div>
+    <>
+      <PageHead title={`${what} not found`} />
+      <p>It may have been deleted, or the link may be wrong.</p>
+      <Link to={to} className="btn-secondary self-start">Go back</Link>
+    </>
   )
 }

@@ -1,0 +1,27 @@
+<!--
+  The sign-in code email. Paste it into the Clerk dashboard:
+  Customization > Emails > Verification code.
+  Subject: {{otp_code}} is your Invoicer code
+  Before saving, check in Clerk's editor that its variable for the code is
+  still called otp_code, then send yourself a test.
+-->
+<div style="background:#eef0ea;padding:24px 12px;font-family:Helvetica,Arial,sans-serif;color:#0e0e0e">
+  <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;border-collapse:separate">
+    <tr><td style="padding:32px 32px 0">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td style="padding:0 10px 0 0">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="width:30px;height:30px;background:#0e0e0e;border-radius:8px;text-align:center;font-size:18px;line-height:30px;color:#c8f04a">&#9632;</td></tr></table>
+        </td>
+        <td style="font-size:19px;font-weight:700">Invoicer</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:28px 32px 0;font-size:25px;line-height:1.25;font-weight:700">Your sign-in code</td></tr>
+    <tr><td style="padding:20px 32px 0">
+      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>
+        <td style="background:#c8f04a;border-radius:10px;padding:24px 0 24px 0.16em;text-align:center;font-size:44px;line-height:1.1;font-weight:700;letter-spacing:0.16em">{{otp_code}}</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:20px 32px 0;font-size:16px;line-height:1.5">Type it into the page where you asked for it. It works for 10 minutes.</td></tr>
+    <tr><td style="padding:24px 32px 32px;font-size:14px;line-height:1.5;color:#565a4e">Didn't ask for this? Ignore this email and don't share the code with anyone.</td></tr>
+  </table>
+</div>

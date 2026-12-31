@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, test } from 'vitest'
-import { buildInvoicePDF } from './generatePDF'
+import { buildEstimatePDF, buildInvoicePDF } from './generatePDF'
 
 const job = {
   name: 'Website', client_name: 'Acme', client_email: '', client_address: '',
@@ -78,4 +78,16 @@ test('long payment details and addresses do not run into the table', () => {
   const addressLines = text.filter((t) => /street|address|going/.test(t.text))
   expect(addressLines.length).toBeGreaterThan(1)
   for (const line of addressLines) expect(line.y).toBeLessThan(table)
+})
+
+test('an estimate PDF shows its lines, total and terms', () => {
+  const estimate = {
+    estimate_number: '207', good_until: '2027-01-30', sent_at: null, total_amount: 1850,
+    items: [{ description: 'Design', amount: 600 }, { description: 'Page', amount: 1250 }], terms: 'Half now.',
+  }
+  const doc = buildEstimatePDF({ estimate, job, contact_name: '', business: { name: 'Ray', email: '', address: '' } })
+  const page = doc.internal.pages[1].join('\n')
+  for (const text of ['#207', 'Good until: Jan 30, 2027', 'Design', 'USD 600.00', 'USD 1850.00', 'Half now.']) {
+    expect(page).toContain(`(${text})`)
+  }
 })

@@ -51,6 +51,28 @@ function mockResend(ok = true) {
 const mail = { to: "priya@harbor.example", subject: "Invoice 1042", message: "Hi", pdf: null };
 const overview = (user: ReturnType<typeof setup>["ray"]) => user.query(api.account.overview);
 
+describe("settings", () => {
+  test("start off with the payment details last typed on an invoice, once", async () => {
+    const { ray } = setup();
+    await ray.mutation(api.account.prepare);
+    const { draftId, billedItem } = await setupCrm(ray);
+    await ray.mutation(api.account.prepare);
+    expect((await overview(ray)).settings).toMatchObject({
+      business_name: "Ray's Studio",
+      payment_details: "Account 123",
+      terms_days: 14,
+    });
+    await ray.mutation(api.invoices.updateDraft, {
+      invoiceId: draftId,
+      itemIds: [billedItem],
+      ...invoiceForm,
+      payable_details: "Something else",
+    });
+    await ray.mutation(api.account.prepare);
+    expect((await overview(ray)).settings.payment_details).toBe("Account 123");
+  });
+});
+
 describe("ownership", () => {
   test("nothing can be read or changed with another user's ids", async () => {
     const { ray, other } = setup();
