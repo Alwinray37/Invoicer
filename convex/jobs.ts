@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { findOwnedJob, requireJob, requireOwner } from "./lib/access";
-import { checkNumber, checkText, sum } from "./lib/billing";
+import { checkCurrency, checkNumber, checkOptionalText, checkText, MAX_LINE, sum } from "./lib/billing";
 import schema, { billingType } from "./schema";
 
 const jobDoc = schema.tables.jobs.validator.extend({
@@ -91,7 +91,11 @@ export const create = mutation({
     return await ctx.db.insert("jobs", {
       ...args,
       owner,
-      name: checkText(args.name, "job name"),
+      name: checkText(args.name, "job name", MAX_LINE),
+      client_name: checkOptionalText(args.client_name, "client name", MAX_LINE),
+      client_email: checkOptionalText(args.client_email, "client email", MAX_LINE),
+      client_address: checkOptionalText(args.client_address, "client address"),
+      currency: checkCurrency(args.currency),
       hourly_rate: checkNumber(args.hourly_rate, "rate"),
     });
   },

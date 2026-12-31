@@ -1,0 +1,17 @@
+# Opens one pull request a week with package updates. Security fixes come
+# separately if Dependabot security updates are on in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+    groups:
+      packages:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly

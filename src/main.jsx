@@ -7,6 +7,7 @@ import { ConvexProviderWithClerk } from 'convex/react-clerk'
 import { clerkPublishableKey, convex } from './lib/convex'
 import './index.css'
 
+import ErrorBoundary from './components/ErrorBoundary'
 import AuthPage    from './pages/AuthPage'
 import JobsPage    from './pages/JobsPage'
 import JobDashboard from './pages/JobDashboard'
@@ -52,5 +53,5 @@ function App() {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   // StrictMode helps catch side effects during development.
-  <React.StrictMode><App /></React.StrictMode>
+  <React.StrictMode><ErrorBoundary><App /></ErrorBoundary></React.StrictMode>
 )

@@ -1,0 +1,33 @@
+name: Checks
+
+# Runs before a merge, because a push to `main` goes straight to the live site.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      # Placeholder values: this only proves the site still builds.
+      - run: npm run build
+        env:
+          VITE_CONVEX_URL: https://example.convex.cloud
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_placeholder

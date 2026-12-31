@@ -10,6 +10,16 @@ export const invoiceStatus = v.union(
   v.literal("void"),
 );
 
+// A copy of a work item as it stood when its invoice was voided.
+const voidedItem = v.object({
+  item_id: v.id("work_items"),
+  description: v.string(),
+  date: v.string(),
+  hours: v.number(),
+  amount: v.number(),
+  rate: v.optional(v.number()),
+});
+
 // Field names match the old Supabase columns. Convex adds `_id` and
 // `_creationTime` to every document. Dates are "YYYY-MM-DD" strings.
 export default defineSchema({
@@ -32,6 +42,9 @@ export default defineSchema({
     date: v.string(),
     hours: v.number(),
     amount: v.number(),
+    // The hourly rate `amount` was worked out from. Missing on typed amounts
+    // and on items saved before this field existed.
+    rate: v.optional(v.number()),
     // null until the item is billed. This replaces the old `invoiced` flag.
     invoice_id: v.union(v.id("invoices"), v.null()),
   })
@@ -49,6 +62,9 @@ export default defineSchema({
     notes: v.string(),
     payable_to: v.string(),
     payable_details: v.string(),
+    // Voiding frees the work items to be billed again, so the invoice keeps its
+    // own copy. Missing on invoices voided before this field existed.
+    voided_items: v.optional(v.array(voidedItem)),
   }).index("by_job_id", ["job_id"]),
 
   payments: defineTable({
