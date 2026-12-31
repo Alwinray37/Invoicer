@@ -132,6 +132,8 @@ export function crmCalls(user: Pick<Session, "query" | "mutation" | "action">, c
     "invoices.removeDraft": () => user.mutation(api.invoices.removeDraft, { invoiceId: draftId }),
     "email.send": () => user.action(api.email.send, { kind: "invoice", id: draftId, ...mail }),
     "share.link": () => user.action(api.share.link, { kind: "estimate", id: estimateId }),
+    "share.turnOff": () =>
+      user.mutation(api.share.turnOff, { document: { kind: "invoice", id: draftId } }),
   };
   return calls;
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
+import LinkCard from '../components/LinkCard'
 import Paper from '../components/Paper'
 import SendDialog from '../components/SendDialog'
 import { Check, Columns, FormError, History, PageHead, Spinner, Tag } from '../components/ui'
@@ -66,6 +67,7 @@ export default function EstimatePage() {
             <History entries={[...activity].sort((a, b) => (b.last_at ?? b._creationTime) - (a.last_at ?? a._creationTime))} empty="Not sent yet." />
             {status === 'sent' && <button type="button" className="btn-secondary self-start" onClick={() => setSending(true)}>Send again</button>}
           </section>
+          <LinkCard kind="estimate" id={estimate._id} token={estimate.share_token} />
           {status === 'draft' && (
             <button
               type="button" disabled={busy} className="btn-secondary self-start text-danger"

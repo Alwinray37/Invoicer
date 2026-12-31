@@ -568,6 +568,50 @@ describe("email", () => {
   });
 });
 
+describe("private invoice links", () => {
+  async function linked() {
+    const { t, ray } = setup();
+    const { draftId } = await setupCrm(ray);
+    const makeLink = async () =>
+      (await ray.action(api.share.link, { kind: "invoice", id: draftId })).split("/").pop()!;
+    const token = await makeLink();
+    await ray.mutation(api.invoices.markSent, { invoiceId: draftId, kind: "invoice" });
+    const seen = () => t.query(api.share.get, { token });
+    return { t, ray, draftId, token, makeLink, seen };
+  }
+
+  test("give bank details only while something is owed", async () => {
+    const { ray, draftId, seen } = await linked();
+    const pay = (amount: number) =>
+      ray.mutation(api.payments.add, { invoiceId: draftId, amount, date: today, note: "" });
+    await pay(100);
+    expect((await seen())!.from.payment_details).toBe("Account 123");
+    await pay(90);
+    expect((await seen())!.from.payment_details).toBe("");
+  });
+
+  test("give no bank details once the invoice is void", async () => {
+    const { ray, draftId, seen } = await linked();
+    await ray.mutation(api.invoices.voidInvoice, { invoiceId: draftId });
+    expect((await seen())!.from.payment_details).toBe("");
+  });
+
+  test("include the exact rate, so the client's PDF matches", async () => {
+    const { seen } = await linked();
+    expect((await seen())!.items[0]).toMatchObject({ rate: 95 });
+  });
+
+  test("stop working when turned off, and sharing again makes a new one", async () => {
+    const { t, ray, draftId, token, makeLink, seen } = await linked();
+    await ray.mutation(api.share.turnOff, { document: { kind: "invoice", id: draftId } });
+    expect(await seen()).toBeNull();
+    const next = await makeLink();
+    expect(next).not.toBe(token);
+    expect(await t.query(api.share.get, { token: next })).not.toBeNull();
+    expect(await seen()).toBeNull();
+  });
+});
+
 describe("automatic reminders", () => {
   async function due(on: Partial<typeof settings>) {
     vi.useFakeTimers();
@@ -596,6 +640,20 @@ describe("automatic reminders", () => {
     expect(await sweep("2027-01-12")).toEqual([]);
     expect(await sweep("2027-01-15")).toEqual([]);
     expect(await sweep("2027-01-19")).toEqual(["Invoice 1042 is overdue"]);
+  });
+
+  test("another account with a pile of invoices can't hold them up", async () => {
+    const { t, sweep } = await due({ remind_on_due: true });
+    const other = t.withIdentity({ tokenIdentifier: `${ISSUER}|user_other` });
+    const { draftId } = await setupCrm(other);
+    await other.mutation(api.account.saveSettings, { ...settings, remind_on_due: true });
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...invoice } = (await ctx.db.get(draftId))!;
+      for (let i = 0; i < 600; i++) {
+        await ctx.db.insert("invoices", { ...invoice, status: "unpaid" });
+      }
+    });
+    expect(await sweep("2027-01-12")).toEqual(["Invoice 1042 is due today"]);
   });
 
   test("stop once the invoice is paid", async () => {

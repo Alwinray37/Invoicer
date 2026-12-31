@@ -42,6 +42,7 @@ const line = v.object({
   date: v.string(),
   hours: v.number(),
   amount: v.number(),
+  rate: v.optional(v.number()),
 });
 
 export const get = query({
@@ -98,6 +99,8 @@ export const get = query({
         .query("payments")
         .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
         .collect();
+      const paid = sum(payments.map((p) => p.amount));
+      const nothingDue = invoice.status === "void" || paid >= invoice.total_amount;
       return {
         ...common,
         type: "invoice" as const,
@@ -108,19 +111,21 @@ export const get = query({
         sent_at: invoice.sent_at ?? null,
         total_hours: invoice.total_hours,
         total_amount: invoice.total_amount,
-        paid: sum(payments.map((p) => p.amount)),
+        paid,
         notes: invoice.notes,
-        items: items.map(({ description, date, hours, amount }) => ({
+        items: items.map(({ description, date, hours, amount, rate }) => ({
           description,
           date,
           hours,
           amount,
+          rate,
         })),
         from: {
           name: invoice.payable_to || settings.business_name,
           email: settings.email,
           address: settings.address,
-          payment_details: invoice.payable_details,
+          // Bank details are only for someone who still has to pay.
+          payment_details: nothingDue ? "" : invoice.payable_details,
         },
       };
     }
@@ -232,4 +237,23 @@ export const link = action({
   returns: v.string(),
   handler: async (ctx, args): Promise<string> =>
     shareUrl(await ctx.runMutation(internal.share.saveToken, { ...args, token: newToken() })),
+});
+
+/** Stops the current link from working. Sending or sharing again makes a new one. */
+export const turnOff = mutation({
+  args: {
+    document: v.union(
+      v.object({ kind: v.literal("invoice"), id: v.id("invoices") }),
+      v.object({ kind: v.literal("estimate"), id: v.id("estimates") }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, { document }) => {
+    const { _id } =
+      document.kind === "invoice"
+        ? (await requireInvoice(ctx, document.id)).invoice
+        : await requireOwned(ctx, "estimates", document.id);
+    await ctx.db.patch(_id, { share_token: undefined });
+    return null;
+  },
 });

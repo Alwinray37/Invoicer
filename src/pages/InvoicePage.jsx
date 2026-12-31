@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
+import LinkCard from '../components/LinkCard'
 import Paper from '../components/Paper'
 import PaymentForm from '../components/PaymentForm'
 import SendDialog from '../components/SendDialog'
@@ -101,6 +102,7 @@ export default function InvoicePage() {
             <h2>History</h2>
             <History entries={[...activity].sort((a, b) => (b.last_at ?? b._creationTime) - (a.last_at ?? a._creationTime))} empty="Nothing sent yet." />
           </section>
+          <LinkCard kind="invoice" id={invoice._id} token={invoice.share_token} />
           {!draft && !isVoid && (
             <section className="card flex flex-col gap-3">
               <h2>Fix a mistake</h2>

@@ -120,8 +120,7 @@ export default defineSchema({
     last_reminder: v.optional(v.string()), // date of the last automatic reminder
   })
     .index("by_job_id", ["job_id"])
-    .index("by_share_token", ["share_token"])
-    .index("by_due_date", ["due_date"]),
+    .index("by_share_token", ["share_token"]),
 
   payments: defineTable({
     invoice_id: v.id("invoices"),
