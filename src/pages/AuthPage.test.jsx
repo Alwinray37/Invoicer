@@ -3,10 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
-const clerk = vi.hoisted(() => ({ signIn: {}, signUp: {} }))
+const clerk = vi.hoisted(() => ({ signIn: {} }))
 vi.mock('@clerk/react', () => ({
   useSignIn: () => ({ signIn: clerk.signIn }),
-  useSignUp: () => ({ signUp: clerk.signUp }),
   useAuth: () => ({ isLoaded: true, isSignedIn: false }),
   useClerk: () => ({}),
 }))
@@ -18,7 +17,6 @@ const failed = code => async () => ({ error: { errors: [{ code, longMessage: `cl
 
 beforeEach(() => {
   clerk.signIn = { status: 'complete', create: vi.fn(fine), finalize: vi.fn(fine), reset: vi.fn(), emailCode: { sendCode: vi.fn(fine), verifyCode: vi.fn(fine) } }
-  clerk.signUp = { status: 'complete', create: vi.fn(fine), finalize: vi.fn(fine) }
 })
 afterEach(cleanup)
 
@@ -27,7 +25,6 @@ async function askForCode() {
     <MemoryRouter initialEntries={['/auth']}>
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
-        <Route path="/auth/new" element="more details" />
         <Route path="/auth/more" element="second step" />
       </Routes>
     </MemoryRouter>
@@ -43,25 +40,22 @@ test('the emailed code signs someone in as soon as it is typed', async () => {
   await askForCode()
   await typeCode()
   await vi.waitFor(() => expect(clerk.signIn.finalize).toHaveBeenCalled())
-  expect(clerk.signIn.create).toHaveBeenCalledWith({ identifier: 'new@shop.example', signUpIfMissing: true })
+  expect(clerk.signIn.create).toHaveBeenCalledWith({ identifier: 'new@shop.example' })
   expect(clerk.signIn.emailCode.verifyCode).toHaveBeenCalledWith({ code: '482913' })
-  expect(clerk.signUp.create).not.toHaveBeenCalled()
 })
 
-test('an email that is new here gets an account from the same code', async () => {
-  clerk.signIn.emailCode.verifyCode = vi.fn(failed('sign_up_if_missing_transfer'))
+test('an email without an account is told that Invoicer is invite-only', async () => {
+  clerk.signIn.create = vi.fn(failed('form_identifier_not_found'))
   await askForCode()
-  await typeCode()
-  await vi.waitFor(() => expect(clerk.signUp.finalize).toHaveBeenCalled())
-  expect(clerk.signUp.create).toHaveBeenCalledWith({ transfer: true })
+  expect((await screen.findByRole('alert')).textContent).toContain('invite-only')
+  expect(clerk.signIn.emailCode.sendCode).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Email').value).toBe('new@shop.example')
 })
 
-test('a new account that Clerk wants more from goes on to that step', async () => {
-  clerk.signIn.emailCode.verifyCode = vi.fn(failed('sign_up_if_missing_transfer'))
-  clerk.signUp.status = 'missing_requirements'
+test('the sign-in page links to the privacy policy and terms', async () => {
   await askForCode()
-  await typeCode()
-  expect(await screen.findByText('more details')).toBeTruthy()
+  expect(screen.getByText('Privacy').getAttribute('href')).toBe('/privacy')
+  expect(screen.getByText('Terms').getAttribute('href')).toBe('/terms')
 })
 
 test('a second sign-in step is not skipped', async () => {

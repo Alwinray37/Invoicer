@@ -11,6 +11,7 @@ import InvoicePage from './pages/InvoicePage'
 import InvoicesPage from './pages/InvoicesPage'
 import JobPage from './pages/JobPage'
 import JobsPage from './pages/JobsPage'
+import LegalPage from './pages/LegalPage'
 import LogPage from './pages/LogPage'
 import NotFound from './pages/NotFound'
 import TodayPage from './pages/TodayPage'
@@ -51,6 +52,8 @@ export default function App() {
       <Route path="/auth/callback" element={<AuthPage step="callback" />} />
       <Route path="/auth/more" element={<AuthPage step="more" />} />
       <Route path="/auth/new" element={<AuthPage step="new" />} />
+      <Route path="/privacy" element={<LegalPage page="privacy" />} />
+      <Route path="/terms" element={<LegalPage page="terms" />} />
       {/* What a client sees. Works without signing in. */}
       <Route path="/view/:token" element={<Suspense fallback={<Spinner full />}><SharedPage /></Suspense>} />
 

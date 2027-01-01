@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from 'react'
-import { HandleSSOCallback, SignIn, SignUp, useAuth, useSignIn, useSignUp } from '@clerk/react'
+import { HandleSSOCallback, SignIn, SignUp, useAuth, useSignIn } from '@clerk/react'
 import { useConvexAuth } from 'convex/react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { SignOutButton } from '../components/Layout'
 import { Field, FormError, Mark, MoneyBar, Spinner } from '../components/ui'
+import { LegalLinks } from './LegalPage'
 
 const BASE = import.meta.env.BASE_URL
 const WAIT = 30 // seconds before another code can be asked for
@@ -17,6 +18,8 @@ function codeError(error) {
   if (code === 'verification_expired') return 'That code has expired. Send a new one.'
   return textOf(error)
 }
+
+const NO_ACCOUNT = "There's no account for that email. Invoicer is invite-only for now, so use the address your invitation was sent to."
 
 /** Clerk sometimes needs the browser to pass through its own address first. */
 const goOn = navigate => ({ decorateUrl }) => {
@@ -40,6 +43,7 @@ function Frame({ children }) {
         <div className="w-full max-w-[420px] flex-1 flex flex-col gap-11 md:gap-8">
           <div className="flex items-center gap-2.5"><Mark size={34} /><span className="font-display font-bold text-[23px]">Invoicer</span></div>
           <div className="flex-1 flex flex-col md:justify-center gap-7 md:gap-8 md:pt-8 md:pb-20">{children}</div>
+          <LegalLinks />
         </div>
       </main>
       {/* A sample invoice, only for looks. */}
@@ -62,7 +66,6 @@ const BIG = 'w-full !min-h-[52px] !text-base'
 
 export function SignInForm() {
   const { signIn } = useSignIn()
-  const { signUp } = useSignUp()
   const { isLoaded } = useAuth()
   const navigate = useNavigate()
   const codeId = useId()
@@ -106,9 +109,10 @@ export function SignInForm() {
   })
 
   const askForCode = () => run('email', async () => {
-    // The same answer whether or not there's an account, so this page can't
-    // be used to find out who has one.
-    const created = await signIn.create({ identifier: email.trim(), signUpIfMissing: true })
+    // Clerk refuses `signUpIfMissing` while sign-up is invite-only. New people
+    // start from the link in their invitation, which Clerk handles.
+    const created = await signIn.create({ identifier: email.trim() })
+    if (codeOf(created.error) === 'form_identifier_not_found') return setError(NO_ACCOUNT)
     const { error } = created.error ? created : await signIn.emailCode.sendCode()
     if (error) return setError(textOf(error))
     setCode('')
@@ -125,15 +129,6 @@ export function SignInForm() {
 
   const checkCode = value => run('code', async () => {
     const { error } = await signIn.emailCode.verifyCode({ code: value })
-    if (error && (codeOf(error) === 'sign_up_if_missing_transfer' || signIn.isTransferable)) {
-      // The email is new here, so the checked code opens an account instead.
-      const created = await signUp.create({ transfer: true })
-      if (created.error) return setError(textOf(created.error))
-      if (signUp.status !== 'complete') return navigate('/auth/new')
-      const done = await signUp.finalize({ navigate: goOn(navigate) })
-      if (done.error) setError(textOf(done.error))
-      return
-    }
     if (error) return setError(codeError(error))
     if (signIn.status !== 'complete') return navigate('/auth/more') // such as a second step
     const done = await signIn.finalize({ navigate: goOn(navigate) })
@@ -176,7 +171,7 @@ export function SignInForm() {
     <>
       <div className="flex flex-col gap-2.5">
         <h1 className="!text-[34px]">Sign in</h1>
-        <p className="text-base text-muted">New to Invoicer? Start here too. We set up your account the first time.</p>
+        <p className="text-base text-muted">Invoicer is invite-only for now. New here? Open the link in your invitation first.</p>
       </div>
       <form className="flex flex-col gap-[18px]" onSubmit={e => { e.preventDefault(); askForCode() }}>
         <button type="button" disabled={!isLoaded || Boolean(busy)} onClick={withGoogle} className={`btn-secondary gap-3 ${BIG}`}><GoogleIcon />Continue with Google</button>
