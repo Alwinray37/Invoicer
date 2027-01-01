@@ -52,6 +52,7 @@ export async function eraseSome(ctx: MutationCtx, owner: string, batch = BATCH) 
     db.query("todos").withIndex("by_owner_and_done", (q) => q.eq("owner", owner)),
     db.query("activity").withIndex("by_owner", (q) => q.eq("owner", owner)),
     db.query("emails").withIndex("by_owner", (q) => q.eq("owner", owner)),
+    db.query("suspensions").withIndex("by_owner", (q) => q.eq("owner", owner)),
     db.query("settings").withIndex("by_owner", (q) => q.eq("owner", owner)),
   ];
   for (const rows of rest) {

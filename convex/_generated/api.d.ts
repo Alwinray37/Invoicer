@@ -31,6 +31,7 @@ import type * as lib_erase from "../lib/erase.js";
 import type * as lib_issue from "../lib/issue.js";
 import type * as lib_owned from "../lib/owned.js";
 import type * as lib_share from "../lib/share.js";
+import type * as lib_suspended from "../lib/suspended.js";
 import type * as lib_text from "../lib/text.js";
 import type * as notes from "../notes.js";
 import type * as outbox from "../outbox.js";
@@ -70,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   "lib/issue": typeof lib_issue;
   "lib/owned": typeof lib_owned;
   "lib/share": typeof lib_share;
+  "lib/suspended": typeof lib_suspended;
   "lib/text": typeof lib_text;
   notes: typeof notes;
   outbox: typeof outbox;

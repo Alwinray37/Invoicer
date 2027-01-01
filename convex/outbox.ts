@@ -12,6 +12,7 @@ import { issueEstimate, issueInvoice } from "./lib/issue";
 import { requireOwned } from "./lib/owned";
 import { shareUrl } from "./lib/share";
 import { checkEmail, formatMoney, longDate } from "./lib/text";
+import { isSuspended } from "./lib/suspended";
 
 const DAY = 24 * 60 * 60 * 1000;
 const DAILY_LIMIT = 50; // for each account
@@ -234,6 +235,7 @@ export const beginReminder = internalMutation({
     if (invoice.last_reminder === today || !job.client_email || !canSendEmail(job.owner)) {
       return null;
     }
+    if (await isSuspended(ctx, job.owner)) return null;
     await ctx.db.patch(invoice._id, { last_reminder: today });
 
     const client = job.client_id ? await ctx.db.get(job.client_id) : null;
@@ -261,6 +263,7 @@ export const beginNotice = internalMutation({
   handler: async (ctx, { activityId }) => {
     const entry = await ctx.db.get(activityId);
     if (!entry || !canSendEmail(entry.owner)) return null;
+    if (await isSuspended(ctx, entry.owner)) return null;
     const settings = await loadSettings(ctx, entry.owner);
     if (!settings.notify_opened || !settings.email) return null;
     const job = entry.job_id ? await ctx.db.get(entry.job_id) : null;

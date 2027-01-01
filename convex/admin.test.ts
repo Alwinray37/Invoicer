@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { eraseSome } from "./lib/erase";
 import schema from "./schema";
 import { adminCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
@@ -233,6 +233,7 @@ describe("accounts", () => {
         error: "",
       }),
     );
+    await t.run((ctx) => ctx.db.insert("suspensions", { owner: `${ISSUER}|${id}` }));
   }
 
   test("deleting one erases every table, and leaves other accounts alone", async () => {
@@ -247,6 +248,15 @@ describe("accounts", () => {
     expect(calls).toMatchObject([{ method: "DELETE", path: "/users/user_sam" }]);
     expect(await rows(t)).toEqual(before);
     expect((await ray.query(api.account.overview)).clients).toHaveLength(1);
+  });
+
+  test("records are found even if the address in the environment is written differently", async () => {
+    const { t, ray, sam } = setup();
+    await fill(t, sam, "user_sam");
+    vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", `${ISSUER}/`);
+    await ray.action(api.admin.removeUser, { id: "user_sam" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(Object.values(await rows(t)).every((count) => count === 0)).toBe(true);
   });
 
   test("a large account is erased over several rounds", async () => {
@@ -290,5 +300,31 @@ describe("accounts", () => {
     await ray.action(api.admin.setSuspended, { id: "user_sam", suspended: true });
     await ray.action(api.admin.setSuspended, { id: "user_sam", suspended: false });
     expect(calls.map((c) => c.path)).toEqual(["/users/user_sam/ban", "/users/user_sam/unban"]);
+  });
+
+  test("a suspended account's clients get no automatic email until it is restored", async () => {
+    const { t, ray, sam } = setup();
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("EMAIL_FROM", "invoices@mail.example");
+    vi.stubEnv("EMAIL_ACCOUNTS", "*");
+    const { draftId } = await setupCrm(sam);
+    await sam.mutation(api.account.saveSettings, {
+      ...settings,
+      remind_on_due: true,
+      notify_opened: true,
+    });
+    await sam.mutation(api.invoices.markSent, { invoiceId: draftId, kind: "invoice" });
+    const link = await sam.action(api.share.link, { kind: "invoice", id: draftId });
+    const sweep = async () => {
+      await t.mutation(internal.reminders.sweep, { today: "2027-01-12" });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      return calls.filter((c) => c.path === "/emails").length;
+    };
+
+    await ray.action(api.admin.setSuspended, { id: "user_sam", suspended: true });
+    await t.mutation(api.share.opened, { token: link.split("/").pop()! });
+    expect(await sweep()).toBe(0);
+    await ray.action(api.admin.setSuspended, { id: "user_sam", suspended: false });
+    expect(await sweep()).toBe(1);
   });
 });

@@ -1,10 +1,11 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, env, internalMutation, query } from "./_generated/server";
-import { isAdminId, ownerOf, requireAdmin } from "./lib/admin";
+import { isAdminId, ownerLike, requireAdmin } from "./lib/admin";
 import { checkClerkId, clerk } from "./lib/clerk";
 import { eraseSome } from "./lib/erase";
 import { appUrl } from "./lib/share";
+import { markSuspended } from "./lib/suspended";
 import { checkEmail } from "./lib/text";
 
 // The admin page: who has an account, and who may get one.
@@ -159,13 +160,23 @@ function checkTarget(id: string) {
   return id;
 }
 
-/** Suspending signs someone out and keeps them out. Their records stay. */
+/** Suspending keeps someone out and stops their automatic emails. Records stay. */
 export const setSuspended = action({
   args: { id: v.string(), suspended: v.boolean() },
   returns: v.null(),
   handler: async (ctx, { id, suspended }) => {
-    await requireAdmin(ctx);
+    const admin = await requireAdmin(ctx);
     await clerk("POST", `/users/${checkTarget(id)}/${suspended ? "ban" : "unban"}`);
+    await ctx.runMutation(internal.admin.saveSuspended, { owner: ownerLike(admin, id), suspended });
+    return null;
+  },
+});
+
+export const saveSuspended = internalMutation({
+  args: { owner: v.string(), suspended: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { owner, suspended }) => {
+    await markSuspended(ctx, owner, suspended);
     return null;
   },
 });
@@ -175,11 +186,11 @@ export const removeUser = action({
   args: { id: v.string() },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    const admin = await requireAdmin(ctx);
     // Clerk first: if it refuses, nothing has changed. Someone already gone is
     // fine, so that trying again after a lost answer still erases the records.
     await clerk("DELETE", `/users/${checkTarget(id)}`, { missing: null });
-    await ctx.runMutation(internal.admin.startErase, { owner: ownerOf(id) });
+    await ctx.runMutation(internal.admin.startErase, { owner: ownerLike(admin, id) });
     return null;
   },
 });

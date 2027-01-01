@@ -146,7 +146,7 @@ function UserDialog({ kind, user, onClose, onDone }) {
         if (worked) onDone()
       }}
     >
-      {kind === 'suspend' && <p><strong className="font-semibold">{who}</strong> is signed out and can't sign back in. Their records are kept, and links they already sent to clients still open.</p>}
+      {kind === 'suspend' && <p><strong className="font-semibold">{who}</strong> is signed out and can't sign back in. Their automatic emails stop. Their records are kept, and links they already sent to clients still open.</p>}
       {kind === 'restore' && <p><strong className="font-semibold">{who}</strong> can sign in again and finds everything as they left it.</p>}
       {kind === 'remove' && (
         <>
