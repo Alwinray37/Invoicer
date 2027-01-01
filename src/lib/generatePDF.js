@@ -1,16 +1,27 @@
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { formatDate } from './dates'
+import { invoiceBalance } from './totals'
 
-export function generateInvoicePDF({ invoice, job, workItems, payments }) {
+export function buildInvoicePDF({ invoice, job, workItems, payments }) {
   // jsPDF works like a drawing canvas: text, shapes, and tables are placed
   // manually from top to bottom.
   const doc = new jsPDF()
   const pageW = doc.internal.pageSize.getWidth()
+  const pageH = doc.internal.pageSize.getHeight()
+  const isVoid = invoice.status === 'void'
   const accent = [200, 240, 74]   // #c8f04a
   const ink    = [14, 14, 14]
   const muted  = [138, 138, 122]
   const billingType = job?.billing_type === 'flat' ? 'flat' : 'hourly'
+
+  // Returns where to draw a block of this height, on a new page if the current
+  // one has no room left above the footer.
+  function makeRoom(top, height) {
+    if (top + height <= pageH - 15) return top
+    doc.addPage()
+    return 20
+  }
 
   // ── Header bar ──────────────────────────────────────────
   doc.setFillColor(...accent)
@@ -20,6 +31,10 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
   doc.setFontSize(22)
   doc.setTextColor(...ink)
   doc.text('INVOICE', 14, 22)
+  if (isVoid) {
+    doc.setTextColor(190, 30, 30)
+    doc.text('VOID', pageW / 2, 22, { align: 'center' })
+  }
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
@@ -49,24 +64,19 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
   doc.text(invoice.payable_to || 'Your Name / Business', 14, y)
   doc.text(job.client_name || 'Client Name', pageW / 2, y)
 
-  if (invoice.payable_details) {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(...muted)
-    const lines = doc.splitTextToSize(invoice.payable_details, 80)
-    doc.text(lines, 14, y + 6)
-  }
-
-  if (job.client_email || job.client_address) {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(...muted)
-    const clientLines = [job.client_email, job.client_address].filter(Boolean)
-    doc.text(clientLines, pageW / 2, y + 6)
-  }
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(...muted)
+  const wrap = text => (text ? doc.splitTextToSize(text, 80) : [])
+  const fromLines = wrap(invoice.payable_details)
+  const clientLines = [...wrap(job.client_email), ...wrap(job.client_address)]
+  if (fromLines.length) doc.text(fromLines, 14, y + 6)
+  if (clientLines.length) doc.text(clientLines, pageW / 2, y + 6)
+  const lineHeight = doc.getLineHeight() / doc.internal.scaleFactor
+  const blockEnd = y + 6 + Math.max(fromLines.length, clientLines.length) * lineHeight
 
   // ── Work items table ─────────────────────────────────────
-  y = 95
+  y = Math.max(95, blockEnd + 6)
 
   const tableHead = billingType === 'flat'
     ? [['Date', 'Description', 'Amount']]
@@ -82,7 +92,7 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
         formatDate(item.date),
         item.description,
         Number(item.hours || 0) > 0 ? Number(item.hours).toFixed(2) : '—',
-        Number(item.hours || 0) > 0 ? `${Number(job.hourly_rate).toFixed(2)}` : '—',
+        Number(item.hours || 0) > 0 ? Number(item.rate ?? job.hourly_rate).toFixed(2) : '—',
         `${Number(item.amount ?? (Number(item.hours) * Number(job.hourly_rate))).toFixed(2)}`,
       ])
 
@@ -123,7 +133,7 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
   if (payments?.length > 0) {
     // lastAutoTable.finalY tells us where the previous table ended so sections
     // can stack without overlapping.
-    const afterTable = doc.lastAutoTable.finalY + 12
+    const afterTable = makeRoom(doc.lastAutoTable.finalY + 12, 25)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(9)
     doc.setTextColor(...muted)
@@ -144,26 +154,25 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
   }
 
   // ── Balance due ──────────────────────────────────────────
-  const totalPaid = (payments || []).reduce((s, p) => s + Number(p.amount), 0)
-  const balanceDue = Number(invoice.total_amount) - totalPaid
+  const { balance } = invoiceBalance(invoice, payments || [])
 
   // This summary box acts like the visual "callout" for the amount still owed.
-  const finalY = doc.lastAutoTable.finalY + 10
+  const finalY = makeRoom(doc.lastAutoTable.finalY + 10, 20)
   doc.setFillColor(...accent)
   doc.roundedRect(pageW - 80, finalY, 66, 20, 3, 3, 'F')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   doc.setTextColor(...ink)
-  doc.text('BALANCE DUE', pageW - 47, finalY + 7, { align: 'center' })
+  doc.text(isVoid ? 'VOID, NOTHING DUE' : 'BALANCE DUE', pageW - 47, finalY + 7, { align: 'center' })
   doc.setFontSize(13)
   doc.text(
-    `${job.currency || 'USD'} ${balanceDue.toFixed(2)}`,
+    `${job.currency || 'USD'} ${balance.toFixed(2)}`,
     pageW - 47, finalY + 16, { align: 'center' }
   )
 
   // ── Notes ────────────────────────────────────────────────
   if (invoice.notes) {
-    const notesY = finalY + 30
+    const notesY = makeRoom(finalY + 30, 12)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(8)
     doc.setTextColor(...muted)
@@ -172,11 +181,15 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
     doc.setFontSize(9)
     doc.setTextColor(...ink)
     const noteLines = doc.splitTextToSize(invoice.notes, pageW - 28)
-    doc.text(noteLines, 14, notesY + 5)
+    let lineY = notesY + 5
+    for (const line of noteLines) {
+      lineY = makeRoom(lineY, lineHeight)
+      doc.text(line, 14, lineY)
+      lineY += lineHeight
+    }
   }
 
   // ── Footer ───────────────────────────────────────────────
-  const pageH = doc.internal.pageSize.getHeight()
   doc.setFillColor(...ink)
   doc.rect(0, pageH - 10, pageW, 10, 'F')
   doc.setFont('helvetica', 'normal')
@@ -184,5 +197,9 @@ export function generateInvoicePDF({ invoice, job, workItems, payments }) {
   doc.setTextColor(255, 255, 255)
   doc.text(`${job.name} · Invoice ${invoice.invoice_number}`, pageW / 2, pageH - 4, { align: 'center' })
 
-  doc.save(`invoice-${invoice.invoice_number}.pdf`)
+  return doc
+}
+
+export function generateInvoicePDF(data) {
+  buildInvoicePDF(data).save(`invoice-${data.invoice.invoice_number}.pdf`)
 }

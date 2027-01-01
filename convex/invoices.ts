@@ -1,10 +1,20 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { mutation, query, type QueryCtx } from "./_generated/server";
 import { findOwnedJob, requireInvoice, requireJob } from "./lib/access";
-import { checkDate, checkText, invoiceTotals } from "./lib/billing";
+import { checkDate, checkOptionalText, checkText, invoiceTotals, MAX_LINE } from "./lib/billing";
 import schema from "./schema";
 
-const { jobs, work_items, invoices, payments } = schema.tables;
+const { jobs, invoices, payments } = schema.tables;
+
+const MAX_ITEMS = 300; // keeps a voided invoice's copy of its items well under 1 MB
+
+function billedItems(ctx: QueryCtx, invoiceId: Id<"invoices">) {
+  return ctx.db
+    .query("work_items")
+    .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoiceId))
+    .collect();
+}
 
 /** Everything the invoice page and the PDF need, in one live query. */
 export const get = query({
@@ -16,7 +26,14 @@ export const get = query({
       job: jobs.validator.extend({ _id: v.id("jobs"), _creationTime: v.number() }),
       invoice: invoices.validator.extend({ _id: v.id("invoices"), _creationTime: v.number() }),
       workItems: v.array(
-        work_items.validator.extend({ _id: v.id("work_items"), _creationTime: v.number() }),
+        v.object({
+          _id: v.id("work_items"),
+          description: v.string(),
+          date: v.string(),
+          hours: v.number(),
+          amount: v.number(),
+          rate: v.optional(v.number()),
+        }),
       ),
       payments: v.array(
         payments.validator.extend({ _id: v.id("payments"), _creationTime: v.number() }),
@@ -29,13 +46,24 @@ export const get = query({
     const job = invoice && (await findOwnedJob(ctx, invoice.job_id));
     if (!invoice || !job) return null;
 
+    // A void invoice shows the copy it kept, because its items were let go.
+    const workItems =
+      invoice.voided_items?.map(({ item_id, ...item }) => ({ _id: item_id, ...item })) ??
+      (await billedItems(ctx, invoice._id)).map(
+        ({ _id, description, date, hours, amount, rate }) => ({
+          _id,
+          description,
+          date,
+          hours,
+          amount,
+          rate,
+        }),
+      );
+
     return {
       job,
       invoice,
-      workItems: await ctx.db
-        .query("work_items")
-        .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
-        .collect(),
+      workItems,
       payments: await ctx.db
         .query("payments")
         .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
@@ -64,6 +92,9 @@ export const create = mutation({
   handler: async (ctx, { jobId, itemIds, ...form }) => {
     const job = await requireJob(ctx, jobId);
     if (itemIds.length === 0) throw new ConvexError("Please select at least one work item.");
+    if (itemIds.length > MAX_ITEMS) {
+      throw new ConvexError(`An invoice can have at most ${MAX_ITEMS} work items.`);
+    }
 
     const items = await Promise.all(
       [...new Set(itemIds)].map(async (id) => {
@@ -76,7 +107,10 @@ export const create = mutation({
       }),
     );
 
-    checkText(form.invoice_number, "invoice number");
+    checkText(form.invoice_number, "invoice number", MAX_LINE);
+    checkOptionalText(form.payable_to, "payable to name", MAX_LINE);
+    checkOptionalText(form.payable_details, "payment details");
+    checkOptionalText(form.notes, "notes");
     checkDate(form.issued_date, "issue date");
     if (form.due_date) checkDate(form.due_date, "due date");
 
@@ -99,11 +133,19 @@ export const voidInvoice = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { invoice } = await requireInvoice(ctx, args.invoiceId);
-    await ctx.db.patch(invoice._id, { status: "void" });
-    const items = await ctx.db
-      .query("work_items")
-      .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
-      .collect();
+    if (invoice.status === "void") return null;
+    const items = await billedItems(ctx, invoice._id);
+    await ctx.db.patch(invoice._id, {
+      status: "void",
+      voided_items: items.map(({ _id, description, date, hours, amount, rate }) => ({
+        item_id: _id,
+        description,
+        date,
+        hours,
+        amount,
+        rate,
+      })),
+    });
     for (const item of items) {
       await ctx.db.patch(item._id, { invoice_id: null });
     }
