@@ -148,6 +148,9 @@ An admin never gets what people save: the server only returns account details,
 open invitations and email counts, and a test checks that. It doesn't stop someone
 with access to the Convex dashboard, who can read the whole database.
 
+Suspend people here, not in the Clerk dashboard. Both block sign-in, but only this
+page also stops their automatic emails.
+
 Deleting an account also erases its records. A new table has to be added to
 `convex/lib/erase.ts`, and a test fails until it is.
 
