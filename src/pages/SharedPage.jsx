@@ -6,6 +6,7 @@ import Paper from '../components/Paper'
 import { FormError, Mark, Spinner } from '../components/ui'
 import { downloadPDF } from '../lib/documents'
 import { useSave } from '../lib/useSave'
+import { LegalLinks } from './LegalPage'
 
 /** What a client sees from their private link. No sign-in. */
 export default function SharedPage() {
@@ -50,7 +51,7 @@ export default function SharedPage() {
           {doc.from.email && <p>Questions? Email <a href={`mailto:${doc.from.email}`} className="link">{doc.from.email}</a>.</p>}
         </>
       )}
-      <footer className="flex items-center gap-2 text-sm text-muted pt-4"><Mark size={20} />Sent with Invoicer</footer>
+      <footer className="flex items-center gap-2 text-sm text-muted pt-4"><Mark size={20} />Sent with Invoicer<LegalLinks className="ml-auto" /></footer>
     </main>
   )
 }

@@ -107,18 +107,27 @@ npx convex env set EMAIL_ACCOUNTS user_...   # Clerk user ids that may send
 npx convex env set APP_URL https://your-site.example/Invoicer
 ```
 
-Anyone can sign up, so only the accounts in `EMAIL_ACCOUNTS` can send. Each is
+Having an account is not enough to send: only the ones in `EMAIL_ACCOUNTS` can. Each is
 limited to 50 emails a day, and the app to 300. `APP_URL` is where links in emails
 point, without a slash at the end.
 
 ### 7. Sign-in settings in Clerk
 
-- **Email code** and **Google** must be on, and **password** must not be required.
-  The sign-in page has no password box, so a required one stops new sign-ups at
-  an extra step.
+- Sign-up is **invite-only**. To let someone in, open **Users > Invitations** in
+  the Clerk dashboard and invite their email address. They open an account from the
+  link in that email, then sign in on the site.
+- To open sign-up to everyone later, set the access mode to **Open** and bring back
+  `signUpIfMissing` in `src/pages/AuthPage.jsx`. Clerk refuses it while sign-up is
+  invite-only.
+- **Email code** and **Google** must be on, and **password** should not be required.
+  The sign-in page has no password box, so a required one only makes invited people
+  choose a password they never use here.
 - To use the matching code email, paste `docs/clerk-code-email.html` into
   Clerk's verification code template. Custom templates need a paid Clerk plan on a
   live key and are free on a development key.
+
+The privacy policy and terms are in `src/pages/LegalPage.jsx`. Update them in the
+same change whenever the app stores something new or sends data to another service.
 
 ### 8. Bring over old Supabase data (optional)
 
