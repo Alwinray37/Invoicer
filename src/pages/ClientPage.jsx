@@ -6,6 +6,7 @@ import ClientForm from '../components/ClientForm'
 import { InvoiceTable } from '../components/Invoices'
 import JobForm from '../components/JobForm'
 import NotesCard from '../components/NotesCard'
+import { Sheets } from '../components/Sheet'
 import { CardHead, Columns, Figure, FormError, MoneyBar, PageHead, Spinner, Tag } from '../components/ui'
 import { dayLabel, plural } from '../lib/dates'
 import { money, totalText } from '../lib/money'
@@ -42,11 +43,11 @@ export default function ClientPage() {
 
   return (
     <>
-      <PageHead title={client.name} crumbs={[['Clients', '/clients']]}>
-        {client.phone && <a href={`tel:${client.phone}`} className="btn-secondary md:hidden">Call</a>}
-        {client.email && <a href={`mailto:${client.email}`} className="btn-secondary">Email {firstName}</a>}
-        <button type="button" onClick={() => setForm('job')} className="btn-primary">New job</button>
-      </PageHead>
+      <PageHead title={client.name} crumbs={[['Clients', '/clients']]} acts={[
+        client.phone && { label: 'Call', icon: 'phone', href: `tel:${client.phone}` },
+        client.email && { label: `Email ${firstName}`, short: 'Email', icon: 'mail', href: `mailto:${client.email}` },
+        { label: 'New job', icon: 'jobs', primary: true, onClick: () => setForm('job') },
+      ]} />
       <FormError>{error}</FormError>
       <Columns
         side={<>
@@ -98,8 +99,10 @@ export default function ClientPage() {
           {invoices.length === 0 ? <p className="text-muted">Nothing billed yet.</p> : <InvoiceTable invoices={invoices} today={today} showJob />}
         </section>
       </Columns>
-      {form === 'client' && <ClientForm client={client} onClose={() => setForm(null)} />}
-      {form === 'job' && <JobForm clientId={client._id} onClose={() => setForm(null)} />}
+      <Sheets>
+      {form === 'client' && <ClientForm key="client" client={client} onClose={() => setForm(null)} />}
+      {form === 'job' && <JobForm key="job" clientId={client._id} onClose={() => setForm(null)} />}
+      </Sheets>
     </>
   )
 }

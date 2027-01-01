@@ -1,8 +1,11 @@
+import { DEFAULT_LOOK } from '../../convex/lib/look'
+
 // The invoice page, the estimate page and the client's page all show the same
 // "paper". They use the shape that `api.share.get` returns.
 
-export function invoiceDoc({ invoice, job, workItems, payments, business, contact_name }, paid) {
+export function invoiceDoc({ invoice, job, workItems, payments, business, contact_name }, paid, look) {
   return {
+    look,
     type: 'invoice',
     number: invoice.invoice_number,
     status: invoice.status,
@@ -21,8 +24,9 @@ export function invoiceDoc({ invoice, job, workItems, payments, business, contac
   }
 }
 
-export function estimateDoc({ estimate, job, business, contact_name }) {
+export function estimateDoc({ estimate, job, business, contact_name }, look) {
   return {
+    look,
     type: 'estimate',
     number: estimate.estimate_number,
     status: estimate.status,
@@ -39,9 +43,44 @@ export function estimateDoc({ estimate, job, business, contact_name }) {
 
 export const pdfName = doc => `${doc.type}-${doc.number}.pdf`
 
+const asDataUrl = blob => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(reader.result)
+  reader.onerror = reject
+  reader.readAsDataURL(blob)
+})
+
+async function fetchData(url) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`${response.status} for ${url}`)
+  return asDataUrl(await response.blob())
+}
+
+/**
+ * The files a PDF needs inside it. Without one of them the PDF still works: it
+ * uses a built-in font, or leaves the logo out.
+ */
+async function loadAssets(look) {
+  const quiet = promise => promise.catch(err => console.error('Left out of the PDF:', err))
+  const font = async (id, weight) => (await fetchData(`${import.meta.env.BASE_URL}fonts/${id}-${weight}.ttf`)).split(',')[1]
+  const logo = async () => {
+    const data = await fetchData(look.logo_url)
+    const image = new Image()
+    image.src = data
+    await image.decode()
+    return { data, width: image.naturalWidth, height: image.naturalHeight }
+  }
+  const [fonts, picture] = await Promise.all([
+    quiet(Promise.all([font(look.heading, 700), font(look.text, 400), font(look.text, 700)])),
+    look.logo_url ? quiet(logo()) : undefined,
+  ])
+  return { fonts: fonts && { heading: fonts[0], text: fonts[1], bold: fonts[2] }, logo: picture }
+}
+
 /** The PDF library is large, so it is only loaded when someone wants a PDF. */
 async function buildPDF(doc) {
-  const { buildEstimatePDF, buildInvoicePDF } = await import('./generatePDF')
+  const look = { ...DEFAULT_LOOK, ...doc.look }
+  const [{ buildEstimatePDF, buildInvoicePDF }, assets] = await Promise.all([import('./generatePDF'), loadAssets(look)])
   const { type, from, to } = doc
   const job = {
     name: to.name || from.name,
@@ -51,7 +90,7 @@ async function buildPDF(doc) {
     billing_type: doc.billing_type,
     currency: doc.currency,
   }
-  const common = { job, business: from, contact_name: to.contact_name }
+  const common = { job, business: from, contact_name: to.contact_name, look, assets }
   if (type === 'estimate') {
     return buildEstimatePDF({
       ...common,

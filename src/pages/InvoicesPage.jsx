@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { InvoiceRows } from '../components/Invoices'
-import { PageHead, Pick, Search, Tag } from '../components/ui'
+import { Chips, PageHead, Pick, Search, Tag } from '../components/ui'
 import { addDays, dayLabel, plural } from '../lib/dates'
 import { money, totalText } from '../lib/money'
 import { byDue, dueText, invoiceStatus, isOverdue, owed } from '../lib/status'
@@ -21,10 +21,10 @@ export function inPeriod(date, period, today) {
 function Tile({ label, invoices, today, alert }) {
   const next = [...invoices].sort(byDue)[0]
   return (
-    <section className="flex-1 basis-[180px] bg-white rounded-[14px] px-[22px] py-5 flex flex-col gap-1.5">
-      <h2 className="font-body text-[15px] font-semibold">{label}</h2>
-      <p className={`money text-[30px] !leading-[1.1] ${alert && invoices.length ? 'text-danger' : ''}`}>{totalText(invoices.map(i => [owed(i), i.job?.currency]))}</p>
-      <p className="text-sm text-muted">{plural(invoices.length, 'invoice')}{next && !alert && `, ${invoices.length > 1 ? 'next ' : ''}${dueText(next, today).replace(/^\w/, c => c.toLowerCase())}`}</p>
+    <section className="flex-1 min-w-0 md:basis-[180px] bg-white md:rounded-card px-3.5 md:px-[22px] py-4 md:py-5 flex flex-col gap-1.5">
+      <h2 className="font-body text-[13px] md:text-[15px] font-semibold">{label}</h2>
+      <p className={`money text-[19px] md:text-[30px] !leading-[1.1] ${alert && invoices.length ? 'text-danger' : ''}`}>{totalText(invoices.map(i => [owed(i), i.job?.currency]))}</p>
+      <p className="text-[13px] md:text-sm leading-snug text-muted">{plural(invoices.length, 'invoice')}{next && !alert && `, ${invoices.length > 1 ? 'next ' : ''}${dueText(next, today).replace(/^\w/, c => c.toLowerCase())}`}</p>
     </section>
   )
 }
@@ -53,17 +53,18 @@ export default function InvoicesPage() {
 
   return (
     <>
-      <PageHead title="Invoices">{jobs.length > 0 && <Link to="/invoices/new" className="btn-primary">New invoice</Link>}</PageHead>
-      <div className="flex flex-wrap gap-3 md:gap-5">
+      <PageHead title="Invoices" acts={[jobs.length > 0 && { label: 'New invoice', icon: 'plus', to: '/invoices/new', primary: true }]} />
+      <div className="flex max-md:divide-x divide-border md:gap-5 max-md:rounded-card max-md:overflow-hidden">
         <Tile label="Overdue" invoices={overdue} today={today} alert />
-        <Tile label="Due in the next 7 days" invoices={soon} today={today} />
+        <Tile label="Next 7 days" invoices={soon} today={today} />
         <Tile label="Due later" invoices={later} today={today} />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex md:flex-wrap gap-2">
         <Search label="Search by client, job or number" value={search} onChange={setSearch} />
-        <Pick label="Status" value={status} onChange={v => setParams(v ? { status: v } : {}, { replace: true })} options={STATUSES} className="flex-1 md:flex-none md:w-[170px]" />
-        <Pick label="Period" value={period} onChange={setPeriod} options={PERIODS} className="flex-1 md:flex-none md:w-[170px]" />
+        <Pick label="Status" value={status} onChange={v => setParams(v ? { status: v } : {}, { replace: true })} options={STATUSES} className="max-md:hidden md:w-[170px]" />
+        <Pick label="Period" value={period} onChange={setPeriod} options={PERIODS} className="!w-[142px] shrink-0 md:!w-[170px]" />
       </div>
+      <div className="md:hidden"><Chips label="Status" value={status} onChange={v => setParams(v ? { status: v } : {}, { replace: true })} options={STATUSES.map(([key, text]) => [key, key ? text : 'All'])} /></div>
       {shown.length === 0 && <p className="card text-muted">{invoices.length === 0 ? 'No invoices yet. Log some work on a job, then bill it.' : 'No invoices match.'}</p>}
       {shown.length > 0 && (
         <>
@@ -93,7 +94,7 @@ export default function InvoicesPage() {
           </section>
           <InvoiceRows
             invoices={shown} today={today} title={i => i.job?.client_name || i.job?.name} sub={i => `Invoice ${i.invoice_number}`}
-            className="md:hidden bg-white rounded-[14px] px-4 py-1.5"
+            className="md:hidden bg-white rounded-card px-4 py-1.5"
           />
         </>
       )}

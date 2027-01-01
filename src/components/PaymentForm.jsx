@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useAction, useMutation } from 'convex/react'
+import { toast } from 'sonner'
 import { api } from '../../convex/_generated/api'
 import { money, parseMoney } from '../lib/money'
 import { starterEmail } from '../lib/messages'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
-import { Check, Dialog, Field } from './ui'
+import { Dialog } from './Sheet'
+import { Check, Field } from './ui'
 
 /** Logs a payment, or edits `payment`. */
 export default function PaymentForm({ invoiceId, doc, balance, payment, onClose }) {
@@ -39,6 +41,7 @@ export default function PaymentForm({ invoiceId, doc, balance, payment, onClose 
         send({ kind: 'receipt', id: invoiceId, to: doc.to.email, pdf: null, ...starterEmail('receipt', doc, { today, businessName: settings.business_name }) }))
       if (!sent) return setError("The payment is saved, but the receipt couldn't be sent. Try again, or close this.")
     }
+    toast(receipt ? 'Payment saved and receipt sent' : 'Payment saved')
     onClose()
   }
 

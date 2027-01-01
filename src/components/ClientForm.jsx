@@ -5,7 +5,8 @@ import { parseMoney } from '../lib/money'
 import { termsText } from '../lib/status'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
-import { Dialog, Field } from './ui'
+import { Dialog } from './Sheet'
+import { Field } from './ui'
 
 export const TERMS = [0, 7, 14, 30, 45, 60]
 

@@ -5,7 +5,8 @@ import { api } from '../../convex/_generated/api'
 import { parseMoney } from '../lib/money'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
-import { Dialog, Field } from './ui'
+import { Dialog } from './Sheet'
+import { Field } from './ui'
 
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']
 const NEW = 'new'

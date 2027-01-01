@@ -2,7 +2,14 @@ import { Link } from 'react-router-dom'
 import { dayLabel } from '../lib/dates'
 import { money } from '../lib/money'
 import { dueText, invoiceStatus, owed } from '../lib/status'
+import SwipeRow from './SwipeRow'
 import { Tag } from './ui'
+
+/** Shortcuts behind an invoice's row. */
+const shortcuts = invoice => (owed(invoice) > 0 ? [
+  { label: 'Remind', icon: 'send', to: `/invoices/${invoice._id}?send=reminder` },
+  { label: 'Paid', icon: 'coins', primary: true, to: `/invoices/${invoice._id}?pay=1` },
+] : [])
 
 /** Invoices as a list, for phones. */
 export function InvoiceRows({ invoices, today, currency, title, sub, className }) {
@@ -10,7 +17,7 @@ export function InvoiceRows({ invoices, today, currency, title, sub, className }
     <ul className={className}>
       {invoices.map(invoice => (
         <li key={invoice._id} className="border-t border-border first:border-0">
-          <Link to={`/invoices/${invoice._id}`} className="flex justify-between gap-3 py-3">
+          <SwipeRow acts={shortcuts(invoice)}><Link to={`/invoices/${invoice._id}`} draggable="false" className="flex justify-between gap-3 py-3 select-none">
             <span className="min-w-0 flex flex-col">
               <strong className="font-semibold">{title(invoice)}</strong>
               <span className="text-sm text-muted">{[sub?.(invoice), owed(invoice) > 0 && dueText(invoice, today)].filter(Boolean).join('. ')}</span>
@@ -19,7 +26,7 @@ export function InvoiceRows({ invoices, today, currency, title, sub, className }
               <strong className="font-semibold">{money(invoice.total_amount, invoice.job?.currency ?? currency)}</strong>
               <Tag>{invoiceStatus(invoice, today)}</Tag>
             </span>
-          </Link>
+          </Link></SwipeRow>
         </li>
       ))}
     </ul>

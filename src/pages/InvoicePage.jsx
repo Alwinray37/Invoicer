@@ -7,7 +7,8 @@ import Paper from '../components/Paper'
 import PaymentForm from '../components/PaymentForm'
 import SendDialog from '../components/SendDialog'
 import WorkForm from '../components/WorkForm'
-import { Columns, Dialog, FormError, History, PageHead, Spinner, Tag } from '../components/ui'
+import { Dialog, Sheets } from '../components/Sheet'
+import { Columns, FormError, History, PageHead, Spinner, Tag } from '../components/ui'
 import { formatDate } from '../lib/dates'
 import { downloadPDF, invoiceDoc } from '../lib/documents'
 import { hoursText, money } from '../lib/money'
@@ -19,7 +20,7 @@ import NotFound from './NotFound'
 
 export default function InvoicePage() {
   const { invoiceId } = useParams()
-  const { today } = useBook()
+  const { today, look } = useBook()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   // Live query: totals and status are worked out on the server and update here
@@ -28,7 +29,7 @@ export default function InvoicePage() {
   const voidInvoice = useMutation(api.invoices.voidInvoice)
   const removeDraft = useMutation(api.invoices.removeDraft)
   const { busy, error, save } = useSave()
-  const [form, setForm] = useState(null)
+  const [form, setForm] = useState(() => (params.has('pay') ? 'payment' : null))
   const [leaving, setLeaving] = useState(false)
 
   if (leaving) return <Spinner />
@@ -39,7 +40,7 @@ export default function InvoicePage() {
   const { paid, balance: left } = invoiceBalance(invoice, payments)
   const balance = Math.max(left, 0)
   const view = { ...invoice, paid }
-  const doc = invoiceDoc(data, paid)
+  const doc = invoiceDoc(data, paid, look)
   const cash = value => money(value, job.currency)
   const draft = invoice.status === 'draft'
   const isVoid = invoice.status === 'void'
@@ -52,6 +53,12 @@ export default function InvoicePage() {
   const setSending = kind => setParams(kind ? { send: kind } : {}, { replace: true })
   const kind = sending === 'reminder' ? 'reminder' : 'invoice'
 
+  // A swipe on the list opens this page with the payment form already up.
+  function closePay() {
+    setForm(null)
+    if (params.has('pay')) setParams({}, { replace: true })
+  }
+
   async function deleteDraft() {
     // The page's own data disappears before the answer arrives.
     setLeaving(true)
@@ -61,13 +68,13 @@ export default function InvoicePage() {
 
   return (
     <>
-      <PageHead title={`Invoice ${invoice.invoice_number}`} tag={<Tag>{invoiceStatus(view, today)}</Tag>} crumbs={[['Invoices', '/invoices'], [job.name, `/jobs/${job._id}`]]}>
-        <button type="button" className="btn-secondary" onClick={() => save(() => downloadPDF(doc))}>Download PDF</button>
-        {draft && <Link to={`/invoices/${invoice._id}/edit`} className="btn-secondary">Edit</Link>}
-        {draft && <button type="button" className="btn-primary" onClick={() => setSending('invoice')}>Send</button>}
-        {open && <button type="button" className="btn-secondary" onClick={() => setSending(invoice.sent_at ? 'reminder' : 'invoice')}>{invoice.sent_at ? 'Send reminder' : 'Send'}</button>}
-        {!draft && !isVoid && <button type="button" className="btn-primary" onClick={() => setForm('payment')}>Log payment</button>}
-      </PageHead>
+      <PageHead title={`Invoice ${invoice.invoice_number}`} tag={<Tag>{invoiceStatus(view, today)}</Tag>} crumbs={[['Invoices', '/invoices'], [job.name, `/jobs/${job._id}`]]} back={['Invoices', '/invoices']} acts={[
+        { label: 'Download PDF', short: 'PDF', icon: 'download', onClick: () => save(() => downloadPDF(doc)) },
+        draft && { label: 'Edit', icon: 'edit', to: `/invoices/${invoice._id}/edit` },
+        draft && { label: 'Send', icon: 'send', primary: true, onClick: () => setSending('invoice') },
+        open && { label: invoice.sent_at ? 'Send reminder' : 'Send', short: invoice.sent_at ? 'Remind' : 'Send', icon: 'send', onClick: () => setSending(invoice.sent_at ? 'reminder' : 'invoice') },
+        !draft && !isVoid && { label: 'Log payment', short: 'Payment', icon: 'coins', primary: true, onClick: () => setForm('payment') },
+      ]} />
       <FormError>{error}</FormError>
 
       <Columns
@@ -115,18 +122,20 @@ export default function InvoicePage() {
         <Paper doc={doc} onEditItem={isVoid ? undefined : item => setForm({ item: { ...item, invoice_id: invoice._id } })} />
       </Columns>
 
+      <Sheets>
       {sending && <SendDialog key={kind} kind={kind} id={invoice._id} doc={doc} balance={balance} onClose={() => setSending(null)} />}
-      {form === 'payment' && <PaymentForm invoiceId={invoice._id} doc={doc} balance={balance} onClose={() => setForm(null)} />}
-      {form?.payment && <PaymentForm invoiceId={invoice._id} doc={doc} balance={balance} payment={form.payment} onClose={() => setForm(null)} />}
-      {form?.item && <WorkForm jobId={job._id} item={form.item} onClose={() => setForm(null)} />}
+      {form === 'payment' && !draft && !isVoid && <PaymentForm key="pay" invoiceId={invoice._id} doc={doc} balance={balance} onClose={() => closePay()} />}
+      {form?.payment && <PaymentForm key="payment" invoiceId={invoice._id} doc={doc} balance={balance} payment={form.payment} onClose={() => setForm(null)} />}
+      {form?.item && <WorkForm key="item" jobId={job._id} item={form.item} onClose={() => setForm(null)} />}
       {form === 'void' && (
         <Dialog
-          title={`Void invoice ${invoice.invoice_number}?`} submit="Void invoice" {...{ busy, error }} onClose={() => setForm(null)}
+          key="void" title={`Void invoice ${invoice.invoice_number}?`} submit="Void invoice" {...{ busy, error }} onClose={() => setForm(null)}
           onSubmit={async () => (await save(() => voidInvoice({ invoiceId: invoice._id }))) && setForm(null)}
         >
           <p>It stays on record as void and can't be un-voided. {payments.length > 0 && 'Its payments stay on record too. '}The work goes back to being ready to bill.</p>
         </Dialog>
       )}
+      </Sheets>
     </>
   )
 }

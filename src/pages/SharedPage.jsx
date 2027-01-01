@@ -4,7 +4,9 @@ import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import Paper from '../components/Paper'
 import { FormError, Mark, Spinner } from '../components/ui'
+import { DEFAULT_LOOK } from '../../convex/lib/look'
 import { downloadPDF } from '../lib/documents'
+import { useLook } from '../lib/look'
 import { useSave } from '../lib/useSave'
 
 /** What a client sees from their private link. No sign-in. */
@@ -31,9 +33,10 @@ export default function SharedPage() {
     opened({ token }).catch(err => console.error(err))
   }, [title, token, opened])
 
+  useLook(doc?.look ?? DEFAULT_LOOK)
   if (doc === undefined) return <Spinner full />
   return (
-    <main className="max-w-[860px] mx-auto px-4 py-8 md:py-12 flex flex-col gap-5">
+    <main className="max-w-[860px] mx-auto px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-8 md:py-12 flex flex-col gap-5">
       {doc === null ? (
         <>
           <h1>This link doesn't work</h1>

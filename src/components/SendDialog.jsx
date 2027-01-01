@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useAction, useMutation } from 'convex/react'
+import { toast } from 'sonner'
 import { api } from '../../convex/_generated/api'
 import { downloadPDF, pdfAttachment, pdfName } from '../lib/documents'
 import { mailtoLink, starterEmail } from '../lib/messages'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
-import { Check, Dialog, Field } from './ui'
+import { Dialog } from './Sheet'
+import { Check, Field } from './ui'
 
 const TITLES = { invoice: 'Send invoice', reminder: 'Send reminder', estimate: 'Send estimate' }
 
@@ -36,7 +38,9 @@ export default function SendDialog({ kind, id, doc, balance, onClose }) {
       if (kind === 'estimate') return estimateSent({ estimateId: id })
       return invoiceSent({ invoiceId: id, kind })
     })
-    if (ok) onClose()
+    if (!ok) return
+    toast(!canEmail ? 'Marked as sent' : { invoice: 'Invoice sent', reminder: 'Reminder sent', estimate: 'Estimate sent' }[kind])
+    onClose()
   }
 
   const fields = (
