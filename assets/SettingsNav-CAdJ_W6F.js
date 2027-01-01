@@ -1,0 +1,1 @@
+import{Cn as e,D as t,_n as n,gn as r,mn as i}from"./index-CrqH1WxG.js";var a=e(i(),1),o=[[`/settings`,`Business`],[`/settings/look`,`Look`],[`/settings/app`,`App and alerts`]];function s(){let{pathname:e}=r(),i=n();return a.jsx(t,{label:`Settings pages`,value:e,options:o,onChange:e=>i(e,{replace:!0}),className:`md:self-start md:min-w-[420px]`})}export{s as t};
