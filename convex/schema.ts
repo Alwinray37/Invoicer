@@ -170,6 +170,7 @@ export default defineSchema({
     count: v.optional(v.number()),
     last_at: v.optional(v.number()),
   })
+    .index("by_owner", ["owner"])
     .index("by_job_id", ["job_id"])
     .index("by_client_id", ["client_id"])
     .index("by_invoice_id_and_kind", ["invoice_id", "kind"])

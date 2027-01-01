@@ -1,6 +1,6 @@
 import { env } from "../_generated/server";
 
-const appUrl = () => (env.APP_URL || "https://alwinray37.github.io/Invoicer").replace(/\/+$/, "");
+export const appUrl = () => (env.APP_URL || "https://alwinray37.github.io/Invoicer").replace(/\/+$/, "");
 
 export const shareUrl = (token: string) => `${appUrl()}/view/${token}`;
 

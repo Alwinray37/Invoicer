@@ -10,6 +10,7 @@ import {
   suggestNumber,
   unbilledItems,
 } from "./lib/book";
+import { isAdmin } from "./lib/admin";
 import { canSendEmail } from "./lib/canSendEmail";
 import { linkClients } from "./lib/clients";
 import { docFields, findSettings, loadSettings, settingsFields, statusOf } from "./lib/defaults";
@@ -28,6 +29,7 @@ export const overview = query({
   returns: v.object({
     settings: settingsFields,
     can_email: v.boolean(),
+    is_admin: v.boolean(),
     jobs: v.array(
       v.object({
         _id: v.id("jobs"),
@@ -114,6 +116,7 @@ export const overview = query({
         ),
       },
       can_email: canSendEmail(owner),
+      is_admin: isAdmin(owner),
       jobs: loaded.map(({ job, money }) => {
         const estimate = newestEstimate.get(job._id);
         return {
