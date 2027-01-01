@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation } from 'convex/react'
+import { toast } from 'sonner'
 import { api } from '../../convex/_generated/api'
 import { termsOptions } from '../components/ClientForm'
 import { CURRENCIES } from '../components/JobForm'
 import { SignOutButton } from '../components/Layout'
+import SettingsNav from '../components/SettingsNav'
 import { Check, Field, FormError, PageHead } from '../components/ui'
 import { parseMoney } from '../lib/money'
 import { termsText } from '../lib/status'
@@ -26,14 +28,13 @@ export default function SettingsPage() {
   const saveSettings = useMutation(api.account.saveSettings)
   const { busy, error, save } = useSave()
   const [form, setForm] = useState({ ...settings, hourly_rate: settings.hourly_rate ? String(settings.hourly_rate) : '' })
-  const [done, setDone] = useState(false)
-  const change = fields => { setDone(false); setForm({ ...form, ...fields }) }
+  const change = fields => setForm({ ...form, ...fields })
   const field = key => ({ value: form[key], onChange: e => change({ [key]: e.target.value }) })
   const box = key => ({ checked: form[key], disabled: !can_email && !form[key], onChange: e => change({ [key]: e.target.checked }) })
 
   async function submit(e) {
     e.preventDefault()
-    setDone(await save(async () => {
+    const ok = await save(async () => {
       const hourly_rate = form.hourly_rate.trim() ? parseMoney(form.hourly_rate) : 0
       if (Number.isNaN(hourly_rate)) throw 'Please enter a valid rate.'
       // Suggested numbers follow on by themselves. Only keep one that was typed.
@@ -42,15 +43,14 @@ export default function SettingsPage() {
         ...form, hourly_rate, terms_days: Number(form.terms_days),
         next_invoice_number: own('next_invoice_number'), next_estimate_number: own('next_estimate_number'),
       })
-    }))
+    })
+    if (ok) toast('Settings saved')
   }
 
   return (
     <form className="contents" onSubmit={submit}>
-      <PageHead title="Settings">
-        <span role="status" className="self-center text-muted">{done && 'Saved'}</span>
-        <button type="submit" disabled={busy} className="btn-primary">{busy ? 'Saving…' : 'Save changes'}</button>
-      </PageHead>
+      <PageHead title="Settings" back={['Today', '/']} acts={[{ label: busy ? 'Saving…' : 'Save changes', short: 'Save', type: 'submit', disabled: busy, primary: true }]} />
+      <SettingsNav />
       <FormError>{error}</FormError>
       <Part title="Your business" about="Shown on every invoice and estimate.">
         <div className="grid sm:grid-cols-2 gap-3.5">

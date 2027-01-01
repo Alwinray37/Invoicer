@@ -11,6 +11,10 @@ const app = defineApp({
     RESEND_API_KEY: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()), // an address on a domain verified in Resend
     EMAIL_ACCOUNTS: v.optional(v.string()), // Clerk user ids allowed to send, or "*"
+    // Notifications on phones and computers. Optional: `npm run push:setup`
+    // makes the pair and sets both. The private one must stay secret.
+    VAPID_PUBLIC_KEY: v.optional(v.string()),
+    VAPID_PRIVATE_KEY: v.optional(v.string()),
     // The admin page. Optional: without ADMIN_ACCOUNTS nobody can open it, and
     // without the key it can't list or invite people.
     ADMIN_ACCOUNTS: v.optional(v.string()), // Clerk user ids

@@ -58,15 +58,15 @@ function Editor({ job, estimate }) {
 
   return (
     <form className="contents" onSubmit={e => { e.preventDefault(); submit(e.nativeEvent.submitter?.value === 'draft' ? '' : '?send=1') }}>
-      <PageHead title={estimate ? `Edit estimate ${estimate.estimate_number}` : 'New estimate'} crumbs={[['Jobs', '/jobs'], [job.name, `/jobs/${job._id}`]]}>
-        <Link to={estimate ? `/estimates/${estimate._id}` : `/jobs/${job._id}`} className="btn-secondary">Cancel</Link>
-        <button type="submit" value="draft" disabled={busy} className="btn-secondary">{estimate ? 'Save changes' : 'Save draft'}</button>
-        <button type="submit" value="send" disabled={busy} className="btn-primary">{busy ? 'Saving…' : 'Review and send'}</button>
-      </PageHead>
+      <PageHead title={estimate ? `Edit estimate ${estimate.estimate_number}` : 'New estimate'} crumbs={[['Jobs', '/jobs'], [job.name, `/jobs/${job._id}`]]} bar acts={[
+        { label: 'Cancel', to: estimate ? `/estimates/${estimate._id}` : `/jobs/${job._id}`, desk: true },
+        { label: estimate ? 'Save changes' : 'Save draft', short: 'Save', type: 'submit', value: 'draft', disabled: busy },
+        { label: busy ? 'Saving…' : 'Review and send', short: 'Review', type: 'submit', value: 'send', disabled: busy, primary: true },
+      ]} />
       <FormError>{error}</FormError>
       <Columns
         side={
-          <section className="bg-accent rounded-[14px] p-5 md:p-6 flex flex-col gap-3.5">
+          <section className="bg-accent text-on-accent rounded-card p-5 md:p-6 flex flex-col gap-3.5">
             <h2 className="font-body font-semibold text-[17px]">Estimate total</h2>
             <p className="money text-[42px]" role="status">{money(total, job.currency)}</p>
           </section>

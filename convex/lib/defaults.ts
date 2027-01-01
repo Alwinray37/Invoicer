@@ -2,11 +2,19 @@ import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import schema from "../schema";
+import { DEFAULT_LOOK } from "./look";
 
 /** Jobs from before statuses existed count as active. */
 export const statusOf = (job: Doc<"jobs">) => job.status ?? "active";
 
-export const settingsFields = schema.tables.settings.validator.omit("owner");
+/** What the Settings form saves. The rest has screens of its own. */
+export const settingsFields = schema.tables.settings.validator.omit(
+  "owner",
+  "look",
+  "logo",
+  "push_opened",
+  "push_morning",
+);
 
 const EMPTY_SETTINGS = {
   business_name: "",
@@ -36,8 +44,29 @@ export async function findSettings(ctx: QueryCtx | MutationCtx, owner: string) {
 export async function loadSettings(ctx: QueryCtx | MutationCtx, owner: string) {
   const row = await findSettings(ctx, owner);
   if (!row) return EMPTY_SETTINGS;
-  const { _id, _creationTime, owner: _owner, ...settings } = row;
+  const { _id, _creationTime, owner: _, look, logo, push_opened, push_morning, ...settings } = row;
   return settings;
+}
+
+/** The colors, fonts and invoice template, with a link to the logo or "". */
+export async function loadLook(ctx: QueryCtx | MutationCtx, owner: string) {
+  const row = await findSettings(ctx, owner);
+  return {
+    ...DEFAULT_LOOK,
+    ...row?.look,
+    logo_url: (row?.logo && (await ctx.storage.getUrl(row.logo))) || "",
+  };
+}
+
+/** Changes some settings, and starts the user's row if they have none yet. */
+export async function patchSettings(
+  ctx: MutationCtx,
+  owner: string,
+  fields: Partial<Omit<Doc<"settings">, "_id" | "_creationTime" | "owner">>,
+) {
+  const row = await findSettings(ctx, owner);
+  if (row) await ctx.db.patch(row._id, fields);
+  else await ctx.db.insert("settings", { ...EMPTY_SETTINGS, owner, ...fields });
 }
 
 /** "1045" → "1046", "INV-0099" → "INV-0100". Text without digits gets "-2". */

@@ -5,6 +5,7 @@ import { api } from '../../convex/_generated/api'
 import { InvoiceTable } from '../components/Invoices'
 import JobForm from '../components/JobForm'
 import NotesCard from '../components/NotesCard'
+import { Sheets } from '../components/Sheet'
 import TodoList from '../components/TodoList'
 import WorkForm from '../components/WorkForm'
 import { CardHead, Columns, Figure, FormError, MoneyBar, PageHead, Pick, Spinner, Tag } from '../components/ui'
@@ -42,7 +43,6 @@ export default function JobPage() {
   const totalHours = sumMoney(workItems.map(w => w.hours))
   const shown = all ? workItems : workItems.slice(0, SHOWN)
   const earlier = workItems.slice(SHOWN)
-  const billButton = m.unbilled > 0 && <Link to={`/invoices/new?job=${job._id}`} className="btn-primary max-md:flex-1">Bill {cash(m.unbilled)}</Link>
   const phone = client?.phone
 
   const billing = item => {
@@ -53,19 +53,23 @@ export default function JobPage() {
 
   return (
     <>
+      <PageHead title={job.name} crumbs={[['Jobs', '/jobs'], ...(client ? [[client.name, `/clients/${client._id}`]] : [])]} back={['Jobs', '/jobs']} acts={[
+        phone && { label: `Call ${client.contact_name.split(' ')[0] || client.name}`, short: 'Call', icon: 'phone', href: `tel:${phone}` },
+        { label: 'Log work', icon: 'clock', primary: !m.unbilled, onClick: () => setForm('work') },
+        m.unbilled > 0 && { label: `Bill ${cash(m.unbilled)}`, icon: 'invoice', primary: true, to: `/invoices/new?job=${job._id}` },
+      ]} />
       <div className="flex flex-col gap-3">
-        <PageHead title={job.name} crumbs={[['Jobs', '/jobs'], ...(client ? [[client.name, `/clients/${client._id}`]] : [])]}>
-          <button type="button" onClick={() => setForm('work')} className="btn-secondary max-md:hidden">Log work</button>
-          {billButton && <span className="max-md:hidden">{billButton}</span>}
-        </PageHead>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
           <Pick
             label="Job status" value={status} className="w-[130px] !text-ink"
             options={Object.entries(JOB_STATUSES)}
             onChange={value => save(() => setStatus({ jobId: job._id, status: value, today }))}
           />
-          {hourly ? <span>{cash(job.hourly_rate)} an hour</span> : <span>{m.price ? `${cash(m.price)} flat fee` : 'Flat fee'}</span>}
-          <span className={status === 'active' && job.due_date && job.due_date < today ? 'text-danger font-semibold' : ''}>{job.due_date ? `Due ${dayLabel(job.due_date, today)}` : 'No due date'}</span>
+          {/* On a phone the two buttons share a line, with these under them. */}
+          <span className="flex gap-4 max-md:w-full max-md:order-last">
+            {hourly ? <span>{cash(job.hourly_rate)} an hour</span> : <span>{m.price ? `${cash(m.price)} flat fee` : 'Flat fee'}</span>}
+            <span className={status === 'active' && job.due_date && job.due_date < today ? 'text-danger font-semibold' : ''}>{job.due_date ? `Due ${dayLabel(job.due_date, today)}` : 'No due date'}</span>
+          </span>
           <button type="button" onClick={() => setForm('job')} className="btn-secondary">Edit job</button>
         </div>
         <FormError>{error}</FormError>
@@ -86,12 +90,6 @@ export default function JobPage() {
           )}
         </div>
       </section>
-
-      <div className="flex flex-wrap gap-2.5 md:hidden">
-        <button type="button" onClick={() => setForm('work')} className={`${billButton ? 'btn-secondary' : 'btn-primary'} flex-1`}>Log work</button>
-        {billButton}
-        {phone && <a href={`tel:${phone}`} className="btn-secondary flex-1">Call {client.contact_name.split(' ')[0] || client.name}</a>}
-      </div>
 
       <Columns
         side={<>
@@ -164,9 +162,11 @@ export default function JobPage() {
         </section>
       </Columns>
 
-      {form === 'work' && <WorkForm jobId={job._id} onClose={() => setForm(null)} />}
-      {form === 'job' && <JobForm job={job} onClose={() => setForm(null)} />}
-      {form?.item && <WorkForm jobId={job._id} item={form.item} onClose={() => setForm(null)} />}
+      <Sheets>
+      {form === 'work' && <WorkForm key="work" jobId={job._id} onClose={() => setForm(null)} />}
+      {form === 'job' && <JobForm key="job" job={job} onClose={() => setForm(null)} />}
+      {form?.item && <WorkForm key="item" jobId={job._id} item={form.item} onClose={() => setForm(null)} />}
+      </Sheets>
     </>
   )
 }

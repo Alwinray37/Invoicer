@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { eraseSome } from "./lib/erase";
 import schema from "./schema";
-import { adminCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
+import { device, adminCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
 
 const modules = import.meta.glob("./**/*.ts");
 const ISSUER = "https://test.clerk.accounts.dev";
@@ -210,6 +210,7 @@ describe("accounts", () => {
       for (const table of Object.keys(schema.tables) as (keyof typeof schema.tables)[]) {
         counts[table] = (await ctx.db.query(table).collect()).length;
       }
+      counts.files = (await ctx.db.system.query("_storage").collect()).length;
       return counts;
     });
 
@@ -224,6 +225,9 @@ describe("accounts", () => {
       date: "2026-12-31",
       note: "",
     });
+    await user.mutation(api.push.addDevice, { ...device, endpoint: `${device.endpoint}-${id}` });
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).buffer;
+    await user.action(api.brand.saveLogo, { png });
     await t.run((ctx) =>
       ctx.db.insert("emails", {
         owner: `${ISSUER}|${id}`,

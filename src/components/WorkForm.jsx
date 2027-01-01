@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useMutation } from 'convex/react'
+import { toast } from 'sonner'
 import { api } from '../../convex/_generated/api'
 import { addDays, todayString } from '../lib/dates'
 import { hoursText, money, parseMoney } from '../lib/money'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
 import { jobLabel } from './TodoList'
-import { Dialog, Field } from './ui'
+import { Dialog } from './Sheet'
+import { Field } from './ui'
 
 /**
  * Work on an invoice keeps the rate it was billed at, and older work without a
@@ -48,7 +50,9 @@ export function useWorkForm({ jobId, item, onSaved }) {
       const fields = { description: form.description, date: form.date, hours, amount: priced ? 0 : amount }
       await (item ? update({ itemId: item._id, ...fields }) : add({ jobId: job._id, ...fields }))
     })
-    if (ok) onSaved(form.jobId)
+    if (!ok) return
+    toast(item ? 'Work updated' : 'Work saved')
+    onSaved(form.jobId)
   }
   return { form, set, setForm, job, choices, hourly, hours, rate, priced, amount, busy, error, save, submit }
 }

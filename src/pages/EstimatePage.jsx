@@ -5,6 +5,7 @@ import { api } from '../../convex/_generated/api'
 import LinkCard from '../components/LinkCard'
 import Paper from '../components/Paper'
 import SendDialog from '../components/SendDialog'
+import { Sheets } from '../components/Sheet'
 import { Check, Columns, FormError, History, PageHead, Spinner, Tag } from '../components/ui'
 import { downloadPDF, estimateDoc } from '../lib/documents'
 import { money } from '../lib/money'
@@ -15,7 +16,7 @@ import NotFound from './NotFound'
 
 export default function EstimatePage() {
   const { estimateId } = useParams()
-  const { today } = useBook()
+  const { today, look } = useBook()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const data = useQuery(api.estimates.get, { estimateId })
@@ -30,7 +31,7 @@ export default function EstimatePage() {
   if (!data) return <Spinner />
 
   const { estimate, job, contact_name, activity } = data
-  const doc = estimateDoc(data)
+  const doc = estimateDoc(data, look)
   const cash = value => money(value, job.currency)
   const { status } = estimate
   const who = contact_name.split(' ')[0] || job.client_name || 'Your client'
@@ -38,20 +39,18 @@ export default function EstimatePage() {
 
   return (
     <>
-      <PageHead title={`Estimate ${estimate.estimate_number}`} tag={<Tag>{{ draft: 'Draft', sent: 'Sent', accepted: 'Accepted' }[status]}</Tag>} crumbs={[['Jobs', '/jobs'], [job.name, `/jobs/${job._id}`]]}>
-        {status !== 'accepted' && <Link to={`/estimates/${estimate._id}/edit`} className="btn-secondary">Edit</Link>}
-        <button type="button" className="btn-secondary" onClick={() => save(() => downloadPDF(doc))}>Download PDF</button>
-        {status === 'draft' && <button type="button" className="btn-primary" onClick={() => setSending(true)}>Send</button>}
-        {status !== 'accepted' && (
-          <button
-            type="button" disabled={busy} className={status === 'sent' ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => save(async () => {
-              const invoiceId = await accept({ estimateId: estimate._id, deposit, today })
-              navigate(invoiceId ? `/invoices/${invoiceId}` : `/jobs/${job._id}`)
-            })}
-          >Mark as accepted</button>
-        )}
-      </PageHead>
+      <PageHead title={`Estimate ${estimate.estimate_number}`} tag={<Tag>{{ draft: 'Draft', sent: 'Sent', accepted: 'Accepted' }[status]}</Tag>} crumbs={[['Jobs', '/jobs'], [job.name, `/jobs/${job._id}`]]} acts={[
+        status !== 'accepted' && { label: 'Edit', icon: 'edit', to: `/estimates/${estimate._id}/edit` },
+        { label: 'Download PDF', short: 'PDF', icon: 'download', onClick: () => save(() => downloadPDF(doc)) },
+        status === 'draft' && { label: 'Send', icon: 'send', primary: true, onClick: () => setSending(true) },
+        status !== 'accepted' && {
+          label: 'Mark as accepted', short: 'Accepted', icon: 'check', disabled: busy, primary: status === 'sent',
+          onClick: () => save(async () => {
+            const invoiceId = await accept({ estimateId: estimate._id, deposit, today })
+            navigate(invoiceId ? `/invoices/${invoiceId}` : `/jobs/${job._id}`)
+          }),
+        },
+      ]} />
       <FormError>{error}</FormError>
       <Columns
         side={<>
@@ -82,7 +81,7 @@ export default function EstimatePage() {
       >
         <Paper doc={doc} />
       </Columns>
-      {params.get('send') && status !== 'accepted' && <SendDialog kind="estimate" id={estimate._id} doc={doc} onClose={() => setSending(false)} />}
+      <Sheets>{params.get('send') && status !== 'accepted' && <SendDialog key="send" kind="estimate" id={estimate._id} doc={doc} onClose={() => setSending(false)} />}</Sheets>
     </>
   )
 }

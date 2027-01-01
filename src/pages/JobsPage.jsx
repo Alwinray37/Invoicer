@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import JobForm from '../components/JobForm'
-import { Legend, MoneyBar, PageHead, Pick, Search, Tag } from '../components/ui'
+import { Sheets } from '../components/Sheet'
+import { Legend, MoneyBar, PageHead, Pick, Search, Segments, Tag } from '../components/ui'
 import { dayLabel, daysBetween, plural } from '../lib/dates'
 import { money, totalText } from '../lib/money'
 import { agoText, byDue, JOB_STATUSES } from '../lib/status'
@@ -48,10 +49,10 @@ function laneSummary(status, jobs) {
 function JobCard({ job, book }) {
   const { amount, note, hot } = jobSummary(job, book)
   return (
-    <article className="relative bg-white rounded-xl p-4 flex flex-col gap-2.5">
+    <article className="relative bg-white rounded-card p-4 transition active:scale-[0.985] flex flex-col gap-2.5">
       <div>
         {/* The link covers the whole card, so anywhere on it opens the job. */}
-        <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]"><Link to={`/jobs/${job._id}`} className="link after:absolute after:inset-0 after:rounded-xl">{job.name}</Link></h3>
+        <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]"><Link to={`/jobs/${job._id}`} className="link after:absolute after:inset-0 after:rounded-card">{job.name}</Link></h3>
         <p className="text-sm text-muted">{job.client_name || 'No client'}</p>
       </div>
       {(job.status === 'active' || job.status === 'done') && <MoneyBar money={job.money} height={10} />}
@@ -87,18 +88,18 @@ export default function JobsPage() {
     (!words || `${job.name} ${job.client_name}`.toLowerCase().includes(words)))
   const inLane = status => shown.filter(job => job.status === status)
   const viewButton = (label, on) => (
-    <button type="button" aria-pressed={list === on} onClick={() => setParam('view', on ? 'list' : '')} className={`min-h-[44px] px-4 rounded-lg font-semibold ${list === on ? 'bg-ink text-white' : ''}`}>{label}</button>
+    <button type="button" aria-pressed={list === on} onClick={() => setParam('view', on ? 'list' : '')} className={`min-h-[44px] px-4 rounded-btn font-semibold ${list === on ? 'bg-button text-on-button' : ''}`}>{label}</button>
   )
   const sum = key => totalText(shown.map(j => [j.money[key], j.currency]), settings.currency)
 
   return (
     <>
-      <PageHead title="Jobs"><button type="button" onClick={() => setAdding(true)} className="btn-primary">New job</button></PageHead>
+      <PageHead title="Jobs" acts={[{ label: 'New job', icon: 'plus', primary: true, onClick: () => setAdding(true) }]} />
       <div className="flex flex-wrap items-center gap-2">
         <Search label="Search jobs or clients" value={search} onChange={setSearch} />
         <Pick label="Client" value={client} onChange={setClient} options={[['', 'All clients'], ...clients.map(c => [c._id, c.name])]} className="flex-1 md:flex-none md:w-[170px]" />
         <Pick label="Archive" value={archived ? 'archived' : ''} onChange={v => setParam('show', v)} options={[['', 'Current jobs'], ['archived', 'Archived jobs']]} className="flex-1 md:flex-none md:w-[160px]" />
-        {!archived && <div className="hidden md:flex gap-0.5 bg-white rounded-[10px] ml-auto">{viewButton('Board', false)}{viewButton('List', true)}</div>}
+        {!archived && <div className="hidden md:flex gap-0.5 bg-white rounded-btn ml-auto">{viewButton('Board', false)}{viewButton('List', true)}</div>}
       </div>
 
       {shown.length === 0 && (
@@ -108,11 +109,7 @@ export default function JobsPage() {
       {/* On a phone: one lane at a time. */}
       {!archived && shown.length > 0 && (
         <div className="md:hidden flex flex-col gap-3">
-          <div className="grid grid-cols-4 gap-1.5">
-            {['active', 'quoted', 'lead', 'done'].map(status => (
-              <button key={status} type="button" aria-pressed={lane === status} onClick={() => setLane(status)} className={`${lane === status ? 'btn-primary' : 'btn-secondary'} !px-1 text-sm`}>{JOB_STATUSES[status]} {inLane(status).length}</button>
-            ))}
-          </div>
+          <Segments label="Status" value={lane} onChange={setLane} options={['active', 'quoted', 'lead', 'done'].map(status => [status, `${JOB_STATUSES[status]} ${inLane(status).length}`])} />
           {inLane(lane).map(job => <JobCard key={job._id} job={job} book={book} />)}
           {inLane(lane).length === 0 && <p className="text-muted">Nothing here right now.</p>}
         </div>
@@ -157,7 +154,7 @@ export default function JobsPage() {
         </section>
       )}
       {shown.length > 0 && !list && !archived && <Legend />}
-      {adding && <JobForm onClose={() => setAdding(false)} />}
+      <Sheets>{adding && <JobForm key="job" onClose={() => setAdding(false)} />}</Sheets>
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { lookFields } from "./lib/look";
 
 export const billingType = v.union(v.literal("hourly"), v.literal("flat"));
 
@@ -192,7 +193,23 @@ export default defineSchema({
     remind_on_due: v.boolean(),
     remind_weekly: v.boolean(),
     notify_opened: v.boolean(),
+    // Set on their own screens, not by `account.saveSettings`.
+    look: v.optional(lookFields),
+    logo: v.optional(v.id("_storage")),
+    push_opened: v.optional(v.boolean()),
+    push_morning: v.optional(v.boolean()),
   }).index("by_owner", ["owner"]),
+
+  // Phones and browsers that asked for notifications.
+  devices: defineTable({
+    owner: v.string(),
+    name: v.string(), // "iPhone", "Chrome on Mac"
+    endpoint: v.string(), // the browser maker's address for this device
+    p256dh: v.string(),
+    auth: v.string(),
+  })
+    .index("by_owner", ["owner"])
+    .index("by_endpoint", ["endpoint"]),
 
   // One row per suspended account, so that nothing automatic is sent for it.
   suspensions: defineTable({ owner: v.string() }).index("by_owner", ["owner"]),

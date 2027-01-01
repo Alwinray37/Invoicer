@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAction, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
-import { CardHead, Check, Dialog, Field, Figure, FormError, PageHead, Search, Spinner, Tag } from '../components/ui'
+import { CardHead, Check, Field, Figure, FormError, PageHead, Search, Spinner, Tag } from '../components/ui'
+import { Dialog, Sheets } from '../components/Sheet'
 import { dayLabel, plural } from '../lib/dates'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
@@ -109,15 +110,17 @@ function Invitations({ invitations: { data, error, reload }, today }) {
           ))}
         </ul>
       )}
-      {open?.kind === 'link' && <Dialog title="Invitation link" onClose={close}><InviteLink {...open.invitation} /></Dialog>}
+      <Sheets>
+      {open?.kind === 'link' && <Dialog key="link" title="Invitation link" onClose={close}><InviteLink {...open.invitation} /></Dialog>}
       {open?.kind === 'cancel' && (
-        <Dialog
+        <Dialog key="cancel"
           title="Cancel this invitation?" submit="Cancel invitation" busyText="Cancelling…" busy={saving.busy} error={saving.error} onClose={close}
           onSubmit={async () => (await saving.save(() => cancel({ id: open.invitation.id }))) && (close(), reload())}
         >
           <p>The link sent to {open.invitation.email} stops working. You can invite them again later.</p>
         </Dialog>
       )}
+      </Sheets>
     </section>
   )
 }
@@ -146,7 +149,7 @@ function UserDialog({ kind, user, onClose, onDone }) {
         if (worked) onDone()
       }}
     >
-      {kind === 'suspend' && <p><strong className="font-semibold">{who}</strong> is signed out and can't sign back in. Their automatic emails stop. Their records are kept, and links they already sent to clients still open.</p>}
+      {kind === 'suspend' && <p><strong className="font-semibold">{who}</strong> is signed out and can't sign back in. Their automatic emails and notifications stop. Their records are kept, and links they already sent to clients still open.</p>}
       {kind === 'restore' && <p><strong className="font-semibold">{who}</strong> can sign in again and finds everything as they left it.</p>}
       {kind === 'remove' && (
         <>
@@ -212,7 +215,7 @@ function Accounts({ today, onChanged }) {
           <span className="text-sm text-muted">{plural(data.total, 'account')}</span>
         </div>
       )}
-      {open && <UserDialog {...open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); reload(); onChanged() }} />}
+      <Sheets>{open && <UserDialog key={open.kind} {...open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); reload(); onChanged() }} />}</Sheets>
     </section>
   )
 }
@@ -230,7 +233,7 @@ function Dashboard() {
   if (!health.ready) {
     return (
       <>
-        <PageHead title="Admin" />
+        <PageHead title="Admin" back={['Settings', '/settings']} />
         <section className="card flex flex-col gap-3">
           <h2>One step left</h2>
           <p>To list and invite people, Invoicer needs your Clerk secret key. Copy it from Clerk under API keys, then run this in your Invoicer folder and paste the key when asked:</p>
@@ -241,7 +244,7 @@ function Dashboard() {
   }
   return (
     <>
-      <PageHead title="Admin"><button type="button" className="btn-primary" onClick={() => setInviting(true)}>Invite someone</button></PageHead>
+      <PageHead title="Admin" back={['Settings', '/settings']} acts={[{ label: 'Invite someone', icon: 'plus', primary: true, onClick: () => setInviting(true) }]} />
       <p className="text-muted">You can manage accounts here. Clients, jobs, invoices and payment details that people save are never shown.</p>
       <section className="card flex flex-col gap-4">
         <h2 className="sr-only">Last 7 days</h2>
@@ -255,7 +258,7 @@ function Dashboard() {
       </section>
       <Invitations {...{ invitations, today }} />
       <Accounts today={today} onChanged={activity.reload} />
-      {inviting && <InviteDialog onClose={() => setInviting(false)} onInvited={invitations.reload} />}
+      <Sheets>{inviting && <InviteDialog key="invite" onClose={() => setInviting(false)} onInvited={invitations.reload} />}</Sheets>
     </>
   )
 }

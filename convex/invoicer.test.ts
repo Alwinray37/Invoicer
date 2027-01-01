@@ -3,7 +3,8 @@ import { convexTest } from "convex-test";
 import { beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import { adminCalls, crmCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
+import { DEFAULT_LOOK } from "./lib/look";
+import { adminCalls, crmCalls, device, newClient, settings, setupCrm } from "./testHelpers.test-util";
 
 const modules = import.meta.glob("./**/*.ts");
 const ISSUER = "https://test.clerk.accounts.dev";
@@ -407,6 +408,14 @@ test("every public function refuses a visitor who is not signed in", async () =>
     "account.prepare": () => t.mutation(api.account.prepare),
     "account.saveSettings": () => t.mutation(api.account.saveSettings, settings),
     "clients.create": () => t.mutation(api.clients.create, newClient),
+    "brand.save": () => t.mutation(api.brand.save, { look: DEFAULT_LOOK }),
+    "brand.saveLogo": () => t.action(api.brand.saveLogo, { png: new ArrayBuffer(8) }),
+    "brand.removeLogo": () => t.mutation(api.brand.removeLogo),
+    "push.status": () => t.query(api.push.status),
+    "push.choose": () => t.mutation(api.push.choose, { opened: true, morning: true }),
+    "push.addDevice": () => t.mutation(api.push.addDevice, device),
+    "push.removeDevice": () => t.mutation(api.push.removeDevice, { endpoint: device.endpoint }),
+    "push.test": () => t.mutation(api.push.test),
   };
   for (const [name, call] of Object.entries(calls)) {
     await expect(call(), name).rejects.toThrow("sign in");

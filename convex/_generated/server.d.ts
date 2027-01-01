@@ -34,6 +34,8 @@ type Env = {
   readonly RESEND_API_KEY?: string;
   readonly EMAIL_FROM?: string;
   readonly EMAIL_ACCOUNTS?: string;
+  readonly VAPID_PUBLIC_KEY?: string;
+  readonly VAPID_PRIVATE_KEY?: string;
   readonly ADMIN_ACCOUNTS?: string;
   readonly CLERK_SECRET_KEY?: string;
   readonly APP_URL?: string;

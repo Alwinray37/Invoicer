@@ -9,6 +9,7 @@
  */
 
 import type * as account from "../account.js";
+import type * as brand from "../brand.js";
 import type * as admin from "../admin.js";
 import type * as clients from "../clients.js";
 import type * as crons from "../crons.js";
@@ -29,6 +30,7 @@ import type * as lib_defaults from "../lib/defaults.js";
 import type * as lib_emailTemplate from "../lib/emailTemplate.js";
 import type * as lib_erase from "../lib/erase.js";
 import type * as lib_issue from "../lib/issue.js";
+import type * as lib_look from "../lib/look.js";
 import type * as lib_owned from "../lib/owned.js";
 import type * as lib_share from "../lib/share.js";
 import type * as lib_suspended from "../lib/suspended.js";
@@ -36,6 +38,8 @@ import type * as lib_text from "../lib/text.js";
 import type * as notes from "../notes.js";
 import type * as outbox from "../outbox.js";
 import type * as payments from "../payments.js";
+import type * as push from "../push.js";
+import type * as pushSend from "../pushSend.js";
 import type * as reminders from "../reminders.js";
 import type * as share from "../share.js";
 import type * as todos from "../todos.js";
@@ -49,6 +53,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   account: typeof account;
+  brand: typeof brand;
   admin: typeof admin;
   clients: typeof clients;
   crons: typeof crons;
@@ -69,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   "lib/emailTemplate": typeof lib_emailTemplate;
   "lib/erase": typeof lib_erase;
   "lib/issue": typeof lib_issue;
+  "lib/look": typeof lib_look;
   "lib/owned": typeof lib_owned;
   "lib/share": typeof lib_share;
   "lib/suspended": typeof lib_suspended;
@@ -76,6 +82,8 @@ declare const fullApi: ApiFromModules<{
   notes: typeof notes;
   outbox: typeof outbox;
   payments: typeof payments;
+  push: typeof push;
+  pushSend: typeof pushSend;
   reminders: typeof reminders;
   share: typeof share;
   todos: typeof todos;

@@ -13,7 +13,15 @@ import {
 import { isAdmin } from "./lib/admin";
 import { canSendEmail } from "./lib/canSendEmail";
 import { linkClients } from "./lib/clients";
-import { docFields, findSettings, loadSettings, settingsFields, statusOf } from "./lib/defaults";
+import { docFields,
+  findSettings,
+  loadLook,
+  loadSettings,
+  patchSettings,
+  settingsFields,
+  statusOf,
+ } from "./lib/defaults";
+import { lookFields } from "./lib/look";
 import { checkEmail } from "./lib/text";
 import schema, { invoiceStatus, jobStatus } from "./schema";
 
@@ -28,6 +36,7 @@ export const overview = query({
   args: {},
   returns: v.object({
     settings: settingsFields,
+    look: lookFields.extend({ logo_url: v.string() }),
     can_email: v.boolean(),
     is_admin: v.boolean(),
     jobs: v.array(
@@ -74,8 +83,9 @@ export const overview = query({
   }),
   handler: async (ctx) => {
     const owner = await requireOwner(ctx);
-    const [saved, jobs, estimates, clients, todos] = await Promise.all([
+    const [saved, look, jobs, estimates, clients, todos] = await Promise.all([
       loadSettings(ctx, owner),
+      loadLook(ctx, owner),
       ownedJobs(ctx, owner),
       ctx.db
         .query("estimates")
@@ -115,6 +125,7 @@ export const overview = query({
           "201",
         ),
       },
+      look,
       can_email: canSendEmail(owner),
       is_admin: isAdmin(owner),
       jobs: loaded.map(({ job, money }) => {
@@ -214,9 +225,7 @@ export const saveSettings = mutation({
       ),
       hourly_rate: checkNumber(args.hourly_rate, "rate"),
     };
-    const row = await findSettings(ctx, owner);
-    if (row) await ctx.db.patch(row._id, settings);
-    else await ctx.db.insert("settings", { owner, ...settings });
+    await patchSettings(ctx, owner, settings);
     return null;
   },
 });

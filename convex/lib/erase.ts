@@ -52,11 +52,17 @@ export async function eraseSome(ctx: MutationCtx, owner: string, batch = BATCH) 
     db.query("todos").withIndex("by_owner_and_done", (q) => q.eq("owner", owner)),
     db.query("activity").withIndex("by_owner", (q) => q.eq("owner", owner)),
     db.query("emails").withIndex("by_owner", (q) => q.eq("owner", owner)),
+    db.query("devices").withIndex("by_owner", (q) => q.eq("owner", owner)),
     db.query("suspensions").withIndex("by_owner", (q) => q.eq("owner", owner)),
-    db.query("settings").withIndex("by_owner", (q) => q.eq("owner", owner)),
   ];
   for (const rows of rest) {
     if (!(await clear((n) => rows.take(n)))) return false;
   }
-  return true;
+  const settings = db.query("settings").withIndex("by_owner", (q) => q.eq("owner", owner));
+  return await clear(async (n) => {
+    const rows = await settings.take(n);
+    // The logo is a file, which nothing would lead to once the row is gone.
+    for (const { logo } of rows) if (logo) await ctx.storage.delete(logo);
+    return rows;
+  });
 }

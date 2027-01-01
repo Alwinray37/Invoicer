@@ -47,7 +47,7 @@ function Frame({ children }) {
         </div>
       </main>
       {/* A sample invoice, only for looks. */}
-      <div aria-hidden="true" className="hidden lg:block flex-1 relative overflow-hidden bg-accent">
+      <div aria-hidden="true" className="hidden lg:block flex-1 relative overflow-hidden bg-accent text-ink">
         <div className="absolute left-[14%] top-[16%] w-[620px] h-[900px] px-12 pt-11 bg-white rounded-l-md flex flex-col gap-[30px]">
           <div className="flex flex-col gap-1.5"><span className="font-display font-bold text-[34px]">Invoice 1040</span><span className="text-[17px] text-muted">Northside Bakery</span></div>
           <div className="border-t-2 border-ink">
@@ -154,7 +154,7 @@ export function SignInForm() {
                 setCode(value)
                 if (value.length === 6 && value !== code) checkCode(value)
               }}
-              className={`w-full h-[76px] rounded-xl bg-white border-2 ${error ? 'border-danger' : 'border-ink'} pl-[0.35em] text-center text-[38px] font-semibold tracking-[0.35em]`}
+              className={`w-full h-[76px] rounded-field bg-white border-2 ${error ? 'border-danger' : 'border-ink'} pl-[0.35em] text-center text-[38px] font-semibold tracking-[0.35em]`}
             />
             <div id={`${codeId}e`}><FormError>{error}</FormError></div>
           </div>
@@ -175,7 +175,7 @@ export function SignInForm() {
       </div>
       <form className="flex flex-col gap-[18px]" onSubmit={e => { e.preventDefault(); askForCode() }}>
         <button type="button" disabled={!isLoaded || Boolean(busy)} onClick={withGoogle} className={`btn-secondary gap-3 ${BIG}`}><GoogleIcon />Continue with Google</button>
-        <div className="flex items-center gap-3.5 text-muted"><span className="flex-1 h-px bg-[#c3c8b6]" />or<span className="flex-1 h-px bg-[#c3c8b6]" /></div>
+        <div className="flex items-center gap-3.5 text-muted"><span className="flex-1 h-px bg-field" />or<span className="flex-1 h-px bg-field" /></div>
         <Field label="Email" type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e => setEmail(e.target.value)} />
         <FormError>{error}</FormError>
         {/* Clerk puts its bot check here when it wants one. */}

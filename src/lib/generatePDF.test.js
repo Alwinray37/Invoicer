@@ -70,7 +70,7 @@ test('long payment details and addresses do not run into the table', () => {
   const details = Array.from({ length: 14 }, (_, i) => `Detail ${i + 1}`).join('\n')
   const address = 'A very long street address that keeps going '.repeat(8)
   const text = textIn({
-    invoice: { ...invoice, payable_details: details },
+    business: { email: '', address: details },
     job: { ...job, client_address: address },
   })
   const table = text.find((t) => t.text === 'Description').y
@@ -90,4 +90,30 @@ test('an estimate PDF shows its lines, total and terms', () => {
   for (const text of ['#207', 'Good until: Jan 30, 2027', 'Design', 'USD 600.00', 'USD 1850.00', 'Half now.']) {
     expect(page).toContain(`(${text})`)
   }
+})
+
+const TEMPLATES = ['banner', 'classic', 'minimal', 'bold', 'sidebar']
+test.each(TEMPLATES)('the %s template keeps everything on the page', template => {
+  const notes = Array.from({ length: 70 }, (_, i) => `Note line ${i + 1}`).join('\n')
+  for (const count of [1, 12, 22, 60]) {
+    const text = textIn({
+      look: { template }, workItems: items(count), payments: [{ date: '2026-12-31', note: 'Bank', amount: 10 }],
+      invoice: { ...invoice, notes, payable_details: 'Account 123' },
+    })
+    const all = text.map(t => t.text)
+    expect(all.filter(t => t === 'Build')).toHaveLength(count)
+    expect(all).toEqual(expect.arrayContaining(['BALANCE DUE', 'USD 23.33', 'Account 123', 'Note line 70']))
+    for (const t of text) expect(t.y, `${t.text}, ${count} items`).toBeLessThan(294)
+  }
+})
+
+test('the title, footer and columns follow the settings', () => {
+  const text = words({ look: { template: 'classic', invoice_title: 'Tax invoice', invoice_footer: 'Thank you', show_hours: false, show_dates: false } })
+  expect(text).toEqual(expect.arrayContaining(['Tax invoice', 'Thank you']))
+  for (const gone of ['Hours', 'Date', 'Invoice']) expect(text).not.toContain(gone)
+})
+
+test('a paid invoice no longer says how to pay', () => {
+  const paid = { invoice: { ...invoice, payable_details: 'Account 123' }, payments: [{ date: '2026-12-31', note: '', amount: 33.33 }] }
+  expect(words(paid)).not.toContain('Account 123')
 })

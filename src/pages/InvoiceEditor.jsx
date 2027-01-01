@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { termsOptions } from '../components/ClientForm'
 import { jobLabel } from '../components/TodoList'
+import { Sheets } from '../components/Sheet'
 import WorkForm from '../components/WorkForm'
 import { CardHead, Check, Columns, Field, FormError, PageHead, Spinner } from '../components/ui'
 import { addDays, daysBetween, formatDate } from '../lib/dates'
@@ -86,15 +87,15 @@ function Editor({ jobId, draft, onPickJob }) {
 
   return (
     <form className="contents" onSubmit={e => { e.preventDefault(); submit(e.nativeEvent.submitter?.value === 'draft' ? '' : '?send=invoice') }}>
-      <PageHead title={draft ? `Draft invoice ${draft.invoice_number}` : 'New invoice'}>
-        <Link to={draft ? `/invoices/${draft._id}` : `/jobs/${job._id}`} className="btn-secondary">Cancel</Link>
-        <button type="submit" value="draft" disabled={busy} className="btn-secondary">Save draft</button>
-        <button type="submit" value="send" disabled={busy} className="btn-primary">{busy ? 'Saving…' : 'Review and send'}</button>
-      </PageHead>
+      <PageHead title={draft ? `Draft invoice ${draft.invoice_number}` : 'New invoice'} bar back={['Back', draft ? `/invoices/${draft._id}` : `/jobs/${job._id}`]} acts={[
+        { label: 'Cancel', to: draft ? `/invoices/${draft._id}` : `/jobs/${job._id}`, desk: true },
+        { label: 'Save draft', short: 'Save', type: 'submit', value: 'draft', disabled: busy },
+        { label: busy ? 'Saving…' : 'Review and send', short: 'Review', type: 'submit', value: 'send', disabled: busy, primary: true },
+      ]} />
       <FormError>{error}</FormError>
       <Columns
         side={<>
-          <section className="bg-accent rounded-[14px] p-5 md:p-6 flex flex-col gap-3.5">
+          <section className="bg-accent text-on-accent rounded-card p-5 md:p-6 flex flex-col gap-3.5">
             <h2 className="font-body font-semibold text-[17px]">Invoice total</h2>
             <p className="money text-[42px]" role="status">{cash(total)}</p>
             {hours > 0 && <p>{hoursText(hours)}{sameRate && job.billing_type !== 'flat' && ` at ${cash(job.hourly_rate)}`}</p>}
@@ -166,7 +167,7 @@ function Editor({ jobId, draft, onPickJob }) {
           <Field label="Notes (optional)" as="textarea" rows={3} maxLength={5000} value={form.notes} onChange={set('notes')} />
         </section>
       </Columns>
-      {adding && <WorkForm jobId={job._id} onClose={() => setAdding(false)} />}
+      <Sheets>{adding && <WorkForm key="work" jobId={job._id} onClose={() => setAdding(false)} />}</Sheets>
     </form>
   )
 }

@@ -11,9 +11,11 @@ import {
 } from "./_generated/server";
 import { requireInvoice } from "./lib/access";
 import { sum } from "./lib/billing";
-import { loadSettings } from "./lib/defaults";
+import { loadLook, loadSettings } from "./lib/defaults";
+import { lookFields } from "./lib/look";
 import { requireOwned } from "./lib/owned";
 import { newToken, shareUrl } from "./lib/share";
+import { pushOpened } from "./push";
 
 // The two public functions here need no sign-in: the secret in the link is the
 // key. They must only ever return what is printed on the invoice or estimate.
@@ -70,6 +72,7 @@ export const get = query({
         payment_details: v.string(),
       }),
       to: v.object({ name: v.string(), contact_name: v.string(), address: v.string() }),
+      look: lookFields.extend({ logo_url: v.string() }),
     }),
   ),
   handler: async (ctx, { token }) => {
@@ -78,7 +81,11 @@ export const get = query({
     const { invoice, estimate, job } = shared;
     const settings = await loadSettings(ctx, job.owner);
     const client = job.client_id ? await ctx.db.get(job.client_id) : null;
+    const look = await loadLook(ctx, job.owner);
+    // What the invoice leaves out must not travel with it either.
+    const showHours = look.show_hours && job.billing_type !== "flat";
     const common = {
+      look,
       currency: job.currency,
       billing_type: job.billing_type,
       to: {
@@ -100,8 +107,6 @@ export const get = query({
         .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
         .collect();
       const paid = sum(payments.map((p) => p.amount));
-      // The page doesn't show hours on a flat price, so they must not be sent.
-      const flat = job.billing_type === "flat";
       const nothingDue = invoice.status === "void" || paid >= invoice.total_amount;
       return {
         ...common,
@@ -111,16 +116,16 @@ export const get = query({
         issued_date: invoice.issued_date,
         due_date: invoice.due_date,
         sent_at: invoice.sent_at ?? null,
-        total_hours: flat ? null : invoice.total_hours,
+        total_hours: showHours ? invoice.total_hours : null,
         total_amount: invoice.total_amount,
         paid,
         notes: invoice.notes,
         items: items.map(({ description, date, hours, amount, rate }) => ({
           description,
-          date,
-          hours: flat ? 0 : hours,
+          date: look.show_dates ? date : "",
+          hours: showHours ? hours : 0,
           amount,
-          rate: flat ? undefined : rate,
+          ...(showHours && { rate }),
         })),
         from: {
           name: invoice.payable_to || settings.business_name,
@@ -204,6 +209,7 @@ export const opened = mutation({
     if (settings.notify_opened) {
       await ctx.scheduler.runAfter(0, internal.email.notifyOpened, { activityId });
     }
+    await pushOpened(ctx, job, invoice ?? estimate!);
     return null;
   },
 });

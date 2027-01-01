@@ -6,6 +6,7 @@ import ClientForm from '../components/ClientForm'
 import { InvoiceTable } from '../components/Invoices'
 import JobForm from '../components/JobForm'
 import NotesCard from '../components/NotesCard'
+import { Sheets } from '../components/Sheet'
 import { CardHead, Columns, Figure, FormError, MoneyBar, PageHead, Spinner, Tag } from '../components/ui'
 import { dayLabel, plural } from '../lib/dates'
 import { money, totalText } from '../lib/money'
@@ -42,11 +43,11 @@ export default function ClientPage() {
 
   return (
     <>
-      <PageHead title={client.name} crumbs={[['Clients', '/clients']]}>
-        {client.phone && <a href={`tel:${client.phone}`} className="btn-secondary md:hidden">Call</a>}
-        {client.email && <a href={`mailto:${client.email}`} className="btn-secondary">Email {firstName}</a>}
-        <button type="button" onClick={() => setForm('job')} className="btn-primary">New job</button>
-      </PageHead>
+      <PageHead title={client.name} crumbs={[['Clients', '/clients']]} acts={[
+        client.phone && { label: 'Call', icon: 'phone', href: `tel:${client.phone}` },
+        client.email && { label: `Email ${firstName}`, short: 'Email', icon: 'mail', href: `mailto:${client.email}` },
+        { label: 'New job', icon: 'jobs', primary: true, onClick: () => setForm('job') },
+      ]} />
       <FormError>{error}</FormError>
       <Columns
         side={<>
@@ -75,17 +76,28 @@ export default function ClientPage() {
         </section>
         <section className="card flex flex-col gap-4">
           <h2>Jobs</h2>
-          {jobs.length === 0 ? <p className="text-muted">No jobs for this client yet.</p> : (
-            <div className="overflow-x-auto -mx-2.5">
+          {jobs.length === 0 && <p className="text-muted">No jobs for this client yet.</p>}
+          <ul className="md:hidden flex flex-col">
+            {jobs.map(job => (
+              <li key={job._id} className="border-t first:border-t-0 border-border">
+                <Link to={`/jobs/${job._id}`} className="flex flex-col gap-2 py-3 active:opacity-60">
+                  <span className="flex items-center justify-between gap-3"><strong className="font-semibold">{job.name}</strong><Tag>{JOB_STATUSES[job.status]}</Tag></span>
+                  {job.status === 'lead' || job.status === 'quoted' ? <span className="text-sm text-muted">{jobSummary(job, book).amount}</span> : <MoneyBar money={job.money} />}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {jobs.length > 0 && (
+            <div className="overflow-x-auto -mx-2.5 max-md:hidden">
               <table className="table">
-                <thead><tr><th className="w-[34%]">Job</th><th>Status</th><th className="w-[28%]">Progress</th><th className="num max-md:hidden">Due</th></tr></thead>
+                <thead><tr><th className="w-[34%]">Job</th><th>Status</th><th className="w-[28%]">Progress</th><th className="num">Due</th></tr></thead>
                 <tbody>
                   {jobs.map(job => (
                     <tr key={job._id}>
                       <th scope="row"><Link to={`/jobs/${job._id}`} className="link">{job.name}</Link></th>
                       <td><Tag>{JOB_STATUSES[job.status]}</Tag></td>
                       <td>{job.status === 'lead' || job.status === 'quoted' ? jobSummary(job, book).amount : <div className="pt-1.5"><MoneyBar money={job.money} /></div>}</td>
-                      <td className="num max-md:hidden">{job.due_date ? dayLabel(job.due_date, today) : 'Not set'}</td>
+                      <td className="num">{job.due_date ? dayLabel(job.due_date, today) : 'Not set'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -98,8 +110,10 @@ export default function ClientPage() {
           {invoices.length === 0 ? <p className="text-muted">Nothing billed yet.</p> : <InvoiceTable invoices={invoices} today={today} showJob />}
         </section>
       </Columns>
-      {form === 'client' && <ClientForm client={client} onClose={() => setForm(null)} />}
-      {form === 'job' && <JobForm clientId={client._id} onClose={() => setForm(null)} />}
+      <Sheets>
+      {form === 'client' && <ClientForm key="client" client={client} onClose={() => setForm(null)} />}
+      {form === 'job' && <JobForm key="job" clientId={client._id} onClose={() => setForm(null)} />}
+      </Sheets>
     </>
   )
 }

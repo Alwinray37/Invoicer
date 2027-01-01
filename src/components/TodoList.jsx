@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useMutation } from 'convex/react'
+import { toast } from 'sonner'
+import { AnimatePresence, motion } from 'motion/react'
 import { api } from '../../convex/_generated/api'
 import { addDays, dayLabel } from '../lib/dates'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
-import { CardHead, Check, Dialog, Field, FormError } from './ui'
+import { Dialog, Sheets } from './Sheet'
+import { CardHead, Check, Field, FormError } from './ui'
 
 export function TodoForm({ todo, jobId, onClose }) {
   const { jobs, today } = useBook()
@@ -62,8 +65,8 @@ export default function TodoList({ todos, jobId, limit = 12 }) {
   const setDone = useMutation(api.todos.setDone)
   const { error, save } = useSave()
   const [form, setForm] = useState(null)
-  const [undo, setUndo] = useState(null)
   const [all, setAll] = useState(false)
+  const [ticked, setTicked] = useState(null)
   const shown = all ? todos : todos.slice(0, limit)
 
   const row = todo => {
@@ -71,35 +74,32 @@ export default function TodoList({ todos, jobId, limit = 12 }) {
     const job = !jobId && todo.job_id && jobById.get(todo.job_id)
     const sub = late || jobId ? todo.due_date && `${late ? 'Was due ' : ''}${dayLabel(todo.due_date, today)}` : job && jobLabel(job)
     return (
-      <Check
-        key={todo._id} checked={todo.done} label={todo.text} sub={sub} subClass={late ? 'text-danger' : undefined}
+      <motion.div
+        key={todo._id} layout="position" initial={false} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden"
+      ><Check
+        checked={todo.done || ticked === todo._id} label={todo.text} sub={sub} subClass={late ? 'text-danger' : undefined}
         onChange={() => save(async () => {
+          setTicked(todo.done ? null : todo._id) // at once, before the server answers
+          navigator.vibrate?.(8)
           await setDone({ todoId: todo._id, done: !todo.done })
-          setUndo(todo.done ? null : todo)
+          if (todo.done) return
+          toast(`Done: ${todo.text}`, { action: { label: 'Undo', onClick: () => { setTicked(null); save(() => setDone({ todoId: todo._id, done: false })) } } })
         })}
         aside={<button type="button" onClick={() => setForm({ todo })} aria-label={`Edit to-do: ${todo.text}`} className="link text-sm text-muted">Edit</button>}
-      />
+      /></motion.div>
     )
   }
 
   return (
     <section className="card flex flex-col gap-3">
       <CardHead title="To do"><button type="button" onClick={() => setForm({})} className="btn-secondary">Add</button></CardHead>
-      {todos.length === 0 && !undo && <p className="text-muted">Nothing to do. Add calls to make or work to finish.</p>}
+      {todos.length === 0 && <p className="text-muted">Nothing to do. Add calls to make or work to finish.</p>}
       {jobId
         ? <div>{[...shown].sort((a, b) => a.done - b.done || a.due_date.localeCompare(b.due_date)).map(row)}</div>
-        : groupTodos(shown, today).map(([label, list]) => <div key={label}><h3 className="font-semibold">{label}</h3>{list.map(row)}</div>)}
+        : groupTodos(shown, today).map(([label, list]) => <div key={label}><h3 className="font-semibold">{label}</h3><AnimatePresence>{list.map(row)}</AnimatePresence></div>)}
       {todos.length > shown.length && <button type="button" onClick={() => setAll(true)} className="btn-secondary self-start">Show all {todos.length}</button>}
-      <div role="status">
-        {undo && !jobId && (
-          <p className="text-sm text-muted">
-            Done: {undo.text}.{' '}
-            <button type="button" className="link" onClick={() => save(async () => { await setDone({ todoId: undo._id, done: false }); setUndo(null) })}>Undo</button>
-          </p>
-        )}
-      </div>
       <FormError>{error}</FormError>
-      {form && <TodoForm {...form} jobId={jobId} onClose={() => setForm(null)} />}
+      <Sheets>{form && <TodoForm key="todo" {...form} jobId={jobId} onClose={() => setForm(null)} />}</Sheets>
     </section>
   )
 }

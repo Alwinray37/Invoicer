@@ -17,7 +17,7 @@ export default function LogPage() {
   }
   return (
     <form className="flex flex-col gap-4 w-full max-w-[520px]" onSubmit={e => { e.preventDefault(); work.submit() }}>
-      <PageHead title="Log work" />
+      <PageHead title="Log work" back={['Today', '/']} />
       <Field label="Job" as="select" value={form.jobId} onChange={set('jobId')}>
         {choices.map(j => <option key={j._id} value={j._id}>{jobLabel(j)}</option>)}
       </Field>
@@ -25,7 +25,7 @@ export default function LogPage() {
       <DayPicker value={form.date} onChange={date => setForm({ ...form, date })} />
       <div>
         <label htmlFor="log-hours" className="label">{hourly ? 'Hours' : 'Hours (optional)'}</label>
-        <div className="flex items-center gap-3 bg-white rounded-[14px] p-3">
+        <div className="flex items-center gap-3 bg-white rounded-card p-3">
           <button type="button" aria-label="Quarter hour less" onClick={() => step(-0.25)} className={stepper}>−</button>
           <input id="log-hours" inputMode="decimal" placeholder="0" value={form.hours} onChange={set('hours')} className="flex-1 min-w-0 text-center text-[44px] font-semibold leading-none tracking-[-0.03em] bg-transparent rounded" />
           <button type="button" aria-label="Quarter hour more" onClick={() => step(0.25)} className={stepper}>+</button>

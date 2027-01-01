@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { useConvexAuth } from 'convex/react'
 import Layout from './components/Layout'
 import { Spinner } from './components/ui'
+import { useOnline } from './lib/pwa'
 import AuthPage from './pages/AuthPage'
 import ClientPage from './pages/ClientPage'
 import ClientsPage from './pages/ClientsPage'
@@ -25,6 +26,8 @@ const EditEstimatePage = load(estimateEditor, 'EditEstimatePage')
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const EstimatePage = lazy(() => import('./pages/EstimatePage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const LookPage = lazy(() => import('./pages/LookPage'))
+const DevicePage = lazy(() => import('./pages/DevicePage'))
 const SharedPage = lazy(() => import('./pages/SharedPage'))
 
 function PrivateRoute({ children }) {
@@ -41,7 +44,10 @@ function OldInvoiceLink() {
 }
 
 export default function App() {
+  const online = useOnline()
   return (
+    <>
+    {!online && <p role="status" className="fixed z-30 top-0 inset-x-0 bg-ink text-white text-center text-sm font-semibold px-4 pb-2 pt-[max(8px,env(safe-area-inset-top))]">You're offline. Invoicer catches up when you're back.</p>}
     <Routes>
       <Route path="/auth" element={<AuthPage />} />
       <Route path="/auth/callback" element={<AuthPage step="callback" />} />
@@ -68,9 +74,12 @@ export default function App() {
         <Route path="/estimates/:estimateId" element={<EstimatePage />} />
         <Route path="/estimates/:estimateId/edit" element={<EditEstimatePage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/look" element={<LookPage />} />
+        <Route path="/settings/app" element={<DevicePage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
+    </>
   )
 }

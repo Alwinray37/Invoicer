@@ -1,8 +1,57 @@
+@import './fonts.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /* Invoicer's own look, until the user's has been worked out (lib/look.js). */
+  :root {
+    --ink: 14 14 14;
+    --paper: 238 240 234;
+    --soft: 227 229 223;
+    --accent: 200 240 74;
+    --on-accent: 14 14 14;
+    --on-accent-button: 255 255 255;
+    --accent-ink: 94 113 35;
+    --button: 14 14 14;
+    --on-button: 255 255 255;
+    --muted: 95 95 93;
+    --border: 216 217 212;
+    --field: 182 184 179;
+    --wait: 139 141 137;
+    --ready: 200 240 74;
+    --font-heading: 'Syne', 'Trebuchet MS', sans-serif;
+    --font-text: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+    --round-btn: 10px;
+    --round-field: 8px;
+    --round-card: 14px;
+    --round-tag: 6px;
+    --tabs: 0px; /* height of the tab bar, where there is one */
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  @media (max-width: 767px) {
+    :root {
+      --tabs: calc(62px + env(safe-area-inset-bottom));
+    }
+  }
+
+  /* Opened from the Home Screen: no rubber band, no long-press menus on buttons. */
+  @media (display-mode: standalone) {
+    html {
+      overscroll-behavior-y: none;
+    }
+    nav,
+    button {
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+  }
+
   body {
     @apply bg-paper text-ink font-body text-[15px] leading-[1.45];
     /* Syne's own numerals sit below the line, and money must line up. */
@@ -23,7 +72,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid #5a7a00;
+    outline: 3px solid rgb(var(--accent-ink));
     outline-offset: 2px;
   }
 }
@@ -31,16 +80,25 @@
 @layer components {
   .btn-primary,
   .btn-secondary {
-    @apply inline-flex items-center justify-center min-h-[44px] rounded-[10px] text-[15px]
-           whitespace-nowrap transition-colors duration-150 disabled:opacity-50 disabled:cursor-default;
+    @apply inline-flex items-center justify-center min-h-[44px] rounded-btn text-[15px]
+           whitespace-nowrap touch-manipulation transition duration-150 enabled:active:scale-[0.97] disabled:opacity-50 disabled:cursor-default;
   }
 
   .btn-primary {
-    @apply bg-ink text-white font-semibold px-[18px] enabled:hover:bg-[#33372b];
+    @apply bg-button text-on-button font-semibold px-[18px] enabled:hover:brightness-125;
   }
 
   a.btn-primary {
-    @apply hover:bg-[#33372b];
+    @apply hover:brightness-125 active:scale-[0.97];
+  }
+
+  a.btn-secondary {
+    @apply active:scale-[0.97];
+  }
+
+  /* The main button where the background is already the company's color. */
+  .btn-on-accent {
+    @apply btn-primary bg-on-accent text-on-accent-button;
   }
 
   .btn-secondary {
@@ -49,16 +107,16 @@
 
   /* A link inside text, or a button that should read like one. */
   .link {
-    @apply text-ink underline decoration-[#9aa08c] underline-offset-[3px] hover:decoration-ink;
+    @apply text-ink underline decoration-wait underline-offset-[3px] hover:decoration-ink;
   }
 
   .card {
-    @apply bg-card rounded-[14px] p-4 md:p-6;
+    @apply bg-card rounded-card p-4 md:p-6;
   }
 
   .input {
-    @apply bg-white border border-field rounded-lg px-3 py-2.5 text-ink w-full min-h-[44px]
-           placeholder:text-[#6f7466];
+    @apply bg-white border border-field rounded-field px-3 py-2.5 text-ink w-full min-h-[44px]
+           placeholder:text-muted;
     font-size: 16px; /* anything smaller makes iPhones zoom in */
   }
 
@@ -73,7 +131,7 @@
   }
 
   .tag {
-    @apply inline-block px-2.5 py-[3px] rounded-md border text-[13px] leading-[18px] font-semibold whitespace-nowrap;
+    @apply inline-block px-2.5 py-[3px] rounded-tag border text-[13px] leading-[18px] font-semibold whitespace-nowrap;
   }
 
   .money {
@@ -112,19 +170,63 @@
     @apply text-right;
   }
 
+  /* The window itself is only a place for the sheet inside it. */
   dialog {
-    @apply m-auto w-full max-w-[520px] max-h-[92dvh] rounded-2xl bg-white p-5 md:p-8 text-ink;
+    @apply m-0 p-0 w-full h-[100dvh] max-w-none max-h-none bg-transparent text-ink overflow-hidden
+           flex items-end md:items-center justify-center;
+  }
+
+  dialog:focus-visible {
+    outline: none;
+  }
+
+  dialog:not([open]) {
+    display: none;
   }
 
   dialog::backdrop {
-    background: rgb(14 14 14 / 0.45);
+    background: none;
   }
 
-  /* On a phone, forms rise from the bottom, where thumbs are. */
-  @media (max-width: 767px) {
-    dialog {
-      @apply mb-0 max-w-none rounded-b-none;
-    }
+  /* Sideways rows of chips, without a scrollbar. */
+  .scroller {
+    @apply flex gap-2 overflow-x-auto -mx-4 px-4;
+    scrollbar-width: none;
+  }
+
+  .scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip {
+    @apply inline-flex items-center shrink-0 min-h-[44px] px-3.5 rounded-full text-[14px] font-semibold
+           bg-white touch-manipulation transition active:scale-[0.96];
+  }
+
+  .chip[aria-pressed='true'] {
+    @apply bg-button text-on-button;
+  }
+
+  .grow {
+    animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: left;
+  }
+
+  .bone {
+    @apply rounded-card bg-white;
+    animation: bone 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes bone {
+  to {
+    opacity: 0.45;
   }
 }
 
