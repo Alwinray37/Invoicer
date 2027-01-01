@@ -6,8 +6,8 @@ import { record } from "./lib/activity";
 import { checkText, sum, MAX_LINE } from "./lib/billing";
 import { isOpen } from "./lib/book";
 import { canSendEmail } from "./lib/canSendEmail";
-import { loadSettings } from "./lib/defaults";
-import { emailHtml, emailText, fromHeader } from "./lib/emailTemplate";
+import { loadLook, loadSettings } from "./lib/defaults";
+import { emailHtml, emailText, fromHeader, type EmailContent } from "./lib/emailTemplate";
 import { issueEstimate, issueInvoice } from "./lib/issue";
 import { requireOwned } from "./lib/owned";
 import { shareUrl } from "./lib/share";
@@ -38,7 +38,7 @@ const readyEmail = v.object({
 async function reserve(
   ctx: MutationCtx,
   owner: string,
-  mail: { to: string; subject: string; content: Omit<Parameters<typeof emailHtml>[0], "business"> },
+  mail: { to: string; subject: string; content: Omit<EmailContent, "business" | "look"> },
 ) {
   if (!canSendEmail(owner) || !env.EMAIL_FROM) {
     throw new ConvexError("Sending email isn't set up for this account yet.");
@@ -62,7 +62,7 @@ async function reserve(
     .replace(/[\r\n]+/g, " ")
     .trim();
   checkText(mail.content.message, "message", 5000);
-  const content = { ...mail.content, business: settings.business_name };
+  const content = { ...mail.content, business: settings.business_name, look: await loadLook(ctx, owner) };
   const emailId = await ctx.db.insert("emails", {
     owner,
     to,

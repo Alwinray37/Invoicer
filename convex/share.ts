@@ -11,9 +11,11 @@ import {
 } from "./_generated/server";
 import { requireInvoice } from "./lib/access";
 import { sum } from "./lib/billing";
-import { loadSettings } from "./lib/defaults";
+import { loadLook, loadSettings } from "./lib/defaults";
+import { lookFields } from "./lib/look";
 import { requireOwned } from "./lib/owned";
 import { newToken, shareUrl } from "./lib/share";
+import { pushOpened } from "./push";
 
 // The two public functions here need no sign-in: the secret in the link is the
 // key. They must only ever return what is printed on the invoice or estimate.
@@ -70,6 +72,7 @@ export const get = query({
         payment_details: v.string(),
       }),
       to: v.object({ name: v.string(), contact_name: v.string(), address: v.string() }),
+      look: lookFields.extend({ logo_url: v.string() }),
     }),
   ),
   handler: async (ctx, { token }) => {
@@ -79,6 +82,7 @@ export const get = query({
     const settings = await loadSettings(ctx, job.owner);
     const client = job.client_id ? await ctx.db.get(job.client_id) : null;
     const common = {
+      look: await loadLook(ctx, job.owner),
       currency: job.currency,
       billing_type: job.billing_type,
       to: {
@@ -202,6 +206,7 @@ export const opened = mutation({
     if (settings.notify_opened) {
       await ctx.scheduler.runAfter(0, internal.email.notifyOpened, { activityId });
     }
+    await pushOpened(ctx, job, invoice ?? estimate!);
     return null;
   },
 });

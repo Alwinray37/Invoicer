@@ -33,6 +33,13 @@ export const settings = {
   notify_opened: false,
 };
 
+export const device = {
+  name: "iPhone",
+  endpoint: "https://web.push.apple.com/one",
+  p256dh: `B${"a".repeat(86)}`,
+  auth: "a".repeat(22),
+};
+
 export const estimateForm = {
   estimate_number: "207",
   items: [
