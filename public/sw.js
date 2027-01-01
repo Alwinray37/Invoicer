@@ -80,7 +80,7 @@ self.addEventListener('notificationclick', event => {
     if (!url.href.startsWith(HOME)) return
     const [open] = (await self.clients.matchAll({ type: 'window' })).filter(c => c.url.startsWith(HOME) && !c.url.includes('/view/'))
     if (!open) return self.clients.openWindow(url.href)
-    await open.focus()
+    await open.focus().catch(() => {})
     // The page moves there itself, without loading again.
     open.postMessage({ open: event.notification.data?.path ?? '/' })
   })())

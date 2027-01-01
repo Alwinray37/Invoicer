@@ -11,3 +11,6 @@ VITE_CLERK_PUBLISHABLE_KEY=pk_test_your-key
 
 # Optional, also on Convex: sending email from the app. See the README.
 #   RESEND_API_KEY, EMAIL_FROM, EMAIL_ACCOUNTS, APP_URL
+
+# Optional: notifications. `npm run push:setup` makes and sets these two on Convex.
+#   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY

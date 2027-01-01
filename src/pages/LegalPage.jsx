@@ -18,6 +18,8 @@ const privacy = {
       <List items={[
         'Your account: your email address and, if you sign in with Google, the name and picture Google shares. Sign-in records such as device, browser, IP address and time are kept by our sign-in provider.',
         'Your business details: business name, email, address, and the payment details you choose to print on invoices, such as a bank account.',
+        'Your look: the colors, fonts and invoice template you choose, and your logo if you add one.',
+        'If you turn on notifications: an address and keys your browser makes so messages can reach that device, and a name such as "Safari on iPhone". Turning them off deletes these.',
         'Your work: clients, jobs, hours, estimates, invoices, payments you log, notes, to-dos, and a history of what was sent.',
       ]} />
       <p>Invoicer never handles payments and never asks for card numbers. Please don't type passwords, card numbers or government ID numbers into it.</p>
@@ -33,12 +35,13 @@ const privacy = {
         'Convex stores the records you make in Invoicer.',
         'Clerk handles sign-in and accounts.',
         'GitHub hosts the website, and sees the IP address of anyone who visits.',
-        'Google supplies the fonts, so it sees your IP address when a page loads. It also confirms who you are if you choose to sign in with Google.',
+        'Google confirms who you are if you choose to sign in with Google.',
+        'If you turn on notifications, the company behind your browser (Apple, Google, Mozilla or Microsoft) delivers them. The text is encrypted, so it can\'t read it.',
         'Resend delivers emails, when they are sent by Invoicer and not from your own email app.',
       ]} />
-      <p>Anyone who has a private link can see that invoice or estimate, so share links with care. You can turn a link off at any time. We would also share data if the law required it.</p>
+      <p>Anyone who has a private link can see that invoice or estimate, so share links with care. You can turn a link off at any time. Your logo has a web address of its own, so that invoices and emails can show it, and anyone who has that address can see it. We would also share data if the law required it.</p>
     </>],
-    ['Cookies', <p>Our sign-in provider uses cookies and browser storage to keep you signed in and to stop abuse. There are no advertising or analytics cookies.</p>],
+    ['Cookies', <p>Our sign-in provider uses cookies and browser storage to keep you signed in and to stop abuse. Invoicer itself keeps a little in your browser: your colors and fonts, so the app opens in them, whether you said "Not now" to installing it, and a copy of the app's own files so it opens faster. There are no advertising or analytics cookies.</p>],
     ['How long we keep it', <p>We keep your records for as long as you have an account. If you ask us to delete your account, we delete it and its records within 30 days. Copies in backups can last a little longer before they are removed.</p>],
     ['Keeping it safe', <p>Data is encrypted on its way to and from Invoicer, and each account can only reach its own records. The person who runs Invoicer can technically open the database, and does so only to fix a problem, keep the service secure, or answer a request from you. No service is perfectly secure. If a breach affects your data, we will tell you.</p>],
     ['Your choices', <>

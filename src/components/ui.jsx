@@ -309,7 +309,7 @@ export function Segments({ label, value, onChange, options, className = '' }) {
   return (
     <div role="group" aria-label={label} className={`flex bg-white rounded-btn p-[3px] ${className}`}>
       {options.map(([key, text]) => (
-        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`relative flex-1 min-w-0 min-h-[40px] px-2 text-sm font-semibold whitespace-nowrap touch-manipulation transition-colors ${value === key ? 'text-on-button' : ''}`}>
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`relative flex-1 min-w-0 min-h-[44px] px-2 text-sm font-semibold whitespace-nowrap touch-manipulation transition-colors ${value === key ? 'text-on-button' : ''}`}>
           {value === key && <motion.span layoutId={id} className="absolute inset-0 bg-button rounded-btn" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
           <span className="relative">{text}</span>
         </button>

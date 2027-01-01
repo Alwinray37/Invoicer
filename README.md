@@ -15,6 +15,8 @@ A small CRM for freelancers: clients, jobs, estimates, work hours, invoices and 
 | Backend + DB| Convex                              |
 | PDF         | jsPDF + jspdf-autotable (in-browser)|
 | Email       | Resend (optional)                   |
+| Animation   | Motion                              |
+| Browser tests | Playwright                        |
 
 ---
 
@@ -31,11 +33,19 @@ convex/                       # Backend: everything here runs on Convex
 ├── share.ts                  # Private links that clients open without signing in
 ├── email.ts, outbox.ts       # Sending email, its limits and its record
 ├── reminders.ts, crons.ts    # Daily reminders for due invoices
+├── brand.ts                  # Each account's colors, fonts, logo and template
+├── push.ts, pushSend.ts      # Notifications on phones and computers
 ├── importSupabase.ts         # One-time import from the old database
 ├── *.test.ts                 # Backend tests
 └── lib/                      # Ownership checks, totals, validation, email layout
 scripts/
-└── import-supabase.mjs       # Reads Supabase and runs the import
+├── import-supabase.mjs       # Reads Supabase and runs the import
+└── push-keys.mjs             # Turns on notifications for a deployment
+e2e/                          # Browser tests, and the stand-ins they run against
+public/
+├── sw.js                     # Runs in the background: notifications, opening offline
+├── manifest.webmanifest      # What makes it installable
+└── fonts/, icons/
 docs/
 └── clerk-code-email.html     # Sign-in code email, to paste into Clerk
 src/
@@ -111,7 +121,23 @@ Having an account is not enough to send: only the ones in `EMAIL_ACCOUNTS` can. 
 limited to 50 emails a day, and the app to 300. `APP_URL` is where links in emails
 point, without a slash at the end.
 
-### 7. Sign-in settings in Clerk
+### 7. Notifications (optional)
+
+```bash
+npm run push:setup              # development
+npm run push:setup -- --prod    # the live site
+```
+
+This makes a key pair and sets it on Convex, once. Then each person turns
+notifications on in **Settings > App and alerts**, for each of their devices. On an
+iPhone or iPad, Invoicer has to be on the Home Screen first (Share > Add to Home
+Screen), because Apple only allows notifications from there. Set `APP_URL` too
+(step 6) if the site isn't at the address in `convex/lib/share.ts`.
+
+People can be told when a client first opens an invoice or estimate, and each
+morning (17:00 UTC) what needs doing that day.
+
+### 8. Sign-in settings in Clerk
 
 - Sign-up is **invite-only**. To let someone in, open **Users > Invitations** in
   the Clerk dashboard and invite their email address. They open an account from the
@@ -129,7 +155,7 @@ point, without a slash at the end.
 The privacy policy and terms are in `src/pages/LegalPage.jsx`. Update them in the
 same change whenever the app stores something new or sends data to another service.
 
-### 8. Bring over old Supabase data (optional)
+### 9. Bring over old Supabase data (optional)
 
 Sign in to the new app once so Clerk creates your user. Then, with the old
 Supabase values still in `.env`:
@@ -148,10 +174,16 @@ into production.
 ```bash
 npm test            # backend, sign-in, totals and PDF tests
 npm run typecheck
+npm run e2e         # browser tests on a phone and a computer screen
 npm audit           # known security problems in packages
 ```
 
-Every pull request runs the tests, the typecheck and a build.
+The browser tests need Chromium once: `npx playwright install chromium`. They run
+the real pages and the real backend functions in memory, with made-up data, so
+they need no accounts or keys. Only signing in, and the browser makers' servers
+that carry notifications, are replaced.
+
+Every pull request runs all of these and a build.
 
 ### Backups
 
@@ -192,6 +224,21 @@ separate from the one in development.
 
 ---
 
+## Themes and invoice templates
+
+**Settings > Look** changes the colors, fonts, corners and logo of the whole app
+for that account, and the invoice template (Banner, Classic, Minimal, Bold or
+Sidebar). Clients see the same look on private links, PDFs and emails.
+
+- `convex/lib/look.ts` has the fonts, the templates and the rules that keep text
+  readable whatever colors someone picks. The app, PDFs and emails all use it.
+- A template is drawn twice: `src/components/Paper.jsx` for screens and
+  `src/lib/generatePDF.js` for PDFs. To add one, add it to all three files.
+- To add a font, put its `.woff2` and `.ttf` files in `public/fonts/` and list it in
+  `src/fonts.css` and `look.ts`.
+
+---
+
 ## Data Model
 
 The main records are described below. `convex/schema.ts` has every field. Every document also gets an `_id`
@@ -200,7 +247,8 @@ text is saved as an empty string.
 
 ```
 Clerk user
-├── settings                  one row: business details, defaults, reminders
+├── settings                  one row: business details, defaults, reminders, look
+├── devices                   where notifications go
 ├── clients
 ├── todos                     on a job, or on their own
 ├── activity                  notes, and what was sent, opened or paid
@@ -327,7 +375,6 @@ The invoice status is derived from the sum of its payments:
 ## Extending the App
 
 Ideas for next steps:
-- **Invoice templates** (logo upload, brand color)
 - **Recurring jobs / retainer** billing
 - **Export CSV** of all work items
 - **Dark mode** toggle

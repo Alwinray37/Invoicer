@@ -10,6 +10,8 @@
     "predeploy": "convex deploy --cmd 'npm run build'",
     "deploy": "gh-pages -d dist",
     "test": "vitest run",
+    "e2e": "playwright test",
+    "push:setup": "node scripts/push-keys.mjs",
     "typecheck": "tsc -p convex",
     "import:supabase": "node --env-file=.env scripts/import-supabase.mjs"
   },

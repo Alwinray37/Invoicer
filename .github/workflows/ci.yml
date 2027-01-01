@@ -26,6 +26,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
       # Placeholder values: this only proves the site still builds.
       - run: npm run build
         env:

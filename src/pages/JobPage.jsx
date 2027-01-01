@@ -65,8 +65,11 @@ export default function JobPage() {
             options={Object.entries(JOB_STATUSES)}
             onChange={value => save(() => setStatus({ jobId: job._id, status: value, today }))}
           />
-          {hourly ? <span>{cash(job.hourly_rate)} an hour</span> : <span>{m.price ? `${cash(m.price)} flat fee` : 'Flat fee'}</span>}
-          <span className={status === 'active' && job.due_date && job.due_date < today ? 'text-danger font-semibold' : ''}>{job.due_date ? `Due ${dayLabel(job.due_date, today)}` : 'No due date'}</span>
+          {/* On a phone the two buttons share a line, with these under them. */}
+          <span className="flex gap-4 max-md:w-full max-md:order-last">
+            {hourly ? <span>{cash(job.hourly_rate)} an hour</span> : <span>{m.price ? `${cash(m.price)} flat fee` : 'Flat fee'}</span>}
+            <span className={status === 'active' && job.due_date && job.due_date < today ? 'text-danger font-semibold' : ''}>{job.due_date ? `Due ${dayLabel(job.due_date, today)}` : 'No due date'}</span>
+          </span>
           <button type="button" onClick={() => setForm('job')} className="btn-secondary">Edit job</button>
         </div>
         <FormError>{error}</FormError>

@@ -176,10 +176,10 @@ export default function LookPage() {
       <PageHead title="Settings" back={['Today', '/']} acts={[{ label: busy ? 'Saving…' : 'Save look', short: 'Save', type: 'submit', disabled: busy || !changed, primary: true }]} />
       <SettingsNav />
       <FormError>{error}</FormError>
-      <div className="grid gap-4 md:gap-5 items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
         {/* The result stays in view while the choices scroll under it. */}
         <div className="lg:order-2 sticky top-[calc(50px+env(safe-area-inset-top))] md:top-6 z-[5] max-md:-mx-4 max-md:px-4 max-md:bg-paper max-md:pb-3 flex flex-col gap-3">
-          <Shrunk width={640} className="rounded-card border border-border bg-white h-[236px] md:h-[min(600px,70vh)]">
+          <Shrunk width={640} className="rounded-card border border-border bg-white [&_article]:shadow-none h-[176px] md:h-[min(600px,70vh)]">
             {view === 'invoice' ? <Paper doc={sampleDoc(book, look)} /> : <AppSample look={look} />}
           </Shrunk>
           <Segments label="Preview" value={view} onChange={setView} options={[['invoice', 'Your invoice'], ['app', 'Your app']]} />

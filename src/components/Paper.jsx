@@ -219,7 +219,7 @@ function Sidebar({ doc, look, facts, ...rest }) {
           <span>{doc.number}</span>
           <span className="flex flex-col mt-2">{facts.dates.map(date => <span key={date}>{date}</span>)}</span>
         </div>
-        <div className="flex flex-wrap @xl:flex-col gap-6 [&>*]:!basis-[130px] @xl:[&>*]:!basis-auto @xl:[&>*]:!flex-none"><From doc={doc} /><To doc={doc} /></div>
+        <div className="flex flex-wrap @xl:flex-col gap-6 [&>*]:!basis-[180px] @xl:[&>*]:!basis-auto @xl:[&>*]:!flex-none"><From doc={doc} /><To doc={doc} /></div>
       </header>
       <div className="px-5 py-6 @xl:px-8 @xl:py-9 flex flex-col gap-[26px]">
         <Items {...{ doc, facts }} template="sidebar" {...rest} />

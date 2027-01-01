@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { AnimatePresence, motion, useDragControls, usePresence } from 'motion/react'
+import { AnimatePresence, motion, useDragControls, useIsPresent } from 'motion/react'
 import { usePhone } from '../lib/usePhone'
 import { FormError } from './ui'
 
@@ -17,11 +17,14 @@ export function Sheet({ labelledBy, onClose, children }) {
   const ref = useRef(null)
   const drag = useDragControls()
   const phone = usePhone()
-  const [present] = usePresence()
+  const present = useIsPresent()
 
   useEffect(() => {
     const dialog = ref.current
     if (!dialog.open) dialog.showModal()
+    // A phone would cover half the sheet with its keyboard if a field had focus.
+    const field = !window.matchMedia('(max-width: 767px)').matches && dialog.querySelector('input:not([type=file]), select, textarea')
+    ;(field || dialog).focus()
     document.documentElement.style.overflow = 'hidden'
     return () => {
       dialog.close()
@@ -32,7 +35,7 @@ export function Sheet({ labelledBy, onClose, children }) {
   const hidden = phone ? { y: '100%' } : { opacity: 0, scale: 0.96, y: 12 }
   return (
     <dialog
-      ref={ref} aria-labelledby={labelledBy} inert={present ? undefined : ''}
+      ref={ref} tabIndex={-1} aria-labelledby={labelledBy} inert={present ? undefined : ''}
       onCancel={e => { e.preventDefault(); onClose() }}
     >
       <motion.div
@@ -50,7 +53,7 @@ export function Sheet({ labelledBy, onClose, children }) {
         <div aria-hidden="true" data-handle onPointerDown={e => drag.start(e)} className="md:hidden shrink-0 flex justify-center pt-2.5 pb-3.5 touch-none cursor-grab">
           <span className="w-10 h-[5px] rounded-full bg-field" />
         </div>
-        <div className="overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] md:p-8">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-5 pt-1 pb-[max(20px,env(safe-area-inset-bottom))] md:p-8">{children}</div>
       </motion.div>
     </dialog>
   )
