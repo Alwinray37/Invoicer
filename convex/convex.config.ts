@@ -15,6 +15,10 @@ const app = defineApp({
     // makes the pair and sets both. The private one must stay secret.
     VAPID_PUBLIC_KEY: v.optional(v.string()),
     VAPID_PRIVATE_KEY: v.optional(v.string()),
+    // The admin page. Optional: without ADMIN_ACCOUNTS nobody can open it, and
+    // without the key it can't list or invite people.
+    ADMIN_ACCOUNTS: v.optional(v.string()), // Clerk user ids
+    CLERK_SECRET_KEY: v.optional(v.string()),
     // Where the site lives, for links in emails. No trailing slash.
     APP_URL: v.optional(v.string()),
   },

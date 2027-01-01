@@ -10,6 +10,7 @@ import {
   suggestNumber,
   unbilledItems,
 } from "./lib/book";
+import { isAdmin } from "./lib/admin";
 import { canSendEmail } from "./lib/canSendEmail";
 import { linkClients } from "./lib/clients";
 import { docFields,
@@ -37,6 +38,7 @@ export const overview = query({
     settings: settingsFields,
     look: lookFields.extend({ logo_url: v.string() }),
     can_email: v.boolean(),
+    is_admin: v.boolean(),
     jobs: v.array(
       v.object({
         _id: v.id("jobs"),
@@ -125,6 +127,7 @@ export const overview = query({
       },
       look,
       can_email: canSendEmail(owner),
+      is_admin: isAdmin(owner),
       jobs: loaded.map(({ job, money }) => {
         const estimate = newestEstimate.get(job._id);
         return {

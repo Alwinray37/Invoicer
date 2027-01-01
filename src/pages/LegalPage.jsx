@@ -17,6 +17,7 @@ const privacy = {
     ['What we store about you', <>
       <List items={[
         'Your account: your email address and, if you sign in with Google, the name and picture Google shares. Sign-in records such as device, browser, IP address and time are kept by our sign-in provider.',
+        'Invitations: the email address of anyone invited to open an account.',
         'Your business details: business name, email, address, and the payment details you choose to print on invoices, such as a bank account.',
         'Your look: the colors, fonts and invoice template you choose, and your logo if you add one.',
         'If you turn on notifications: an address and keys your browser makes so messages can reach that device, and a name such as "Safari on iPhone". Turning them off deletes these.',
@@ -43,7 +44,7 @@ const privacy = {
     </>],
     ['Cookies', <p>Our sign-in provider uses cookies and browser storage to keep you signed in and to stop abuse. Invoicer itself keeps a little in your browser: your colors and fonts, so the app opens in them, whether you said "Not now" to installing it, and a copy of the app's own files so it opens faster. There are no advertising or analytics cookies.</p>],
     ['How long we keep it', <p>We keep your records for as long as you have an account. If you ask us to delete your account, we delete it and its records within 30 days. Copies in backups can last a little longer before they are removed.</p>],
-    ['Keeping it safe', <p>Data is encrypted on its way to and from Invoicer, and each account can only reach its own records. The person who runs Invoicer can technically open the database, and does so only to fix a problem, keep the service secure, or answer a request from you. No service is perfectly secure. If a breach affects your data, we will tell you.</p>],
+    ['Keeping it safe', <p>Data is encrypted on its way to and from Invoicer, and each account can only reach its own records. The person who runs Invoicer can technically open the database, and does so only to fix a problem, keep the service secure, or answer a request from you. The admin page they use day to day shows only accounts (name, email, when you joined and were last active, and whether the account is suspended), open invitations, and how many emails were sent. It never shows your clients, jobs, invoices, amounts, notes or payment details. No service is perfectly secure. If a breach affects your data, we will tell you.</p>],
     ['Your choices', <>
       <p>You can correct most things in the app. You can also ask us for a copy of your data, to correct it, or to delete it. Write to <Contact /> from the address on your account and we will answer within 30 days. We won't treat you differently for asking.</p>
       <p>Depending on where you live, you may have more rights, including to object to how your data is used or to complain to your local data protection authority.</p>

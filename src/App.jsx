@@ -23,6 +23,7 @@ const NewInvoicePage = load(invoiceEditor, 'NewInvoicePage')
 const EditInvoicePage = load(invoiceEditor, 'EditInvoicePage')
 const NewEstimatePage = load(estimateEditor, 'NewEstimatePage')
 const EditEstimatePage = load(estimateEditor, 'EditEstimatePage')
+const AdminPage = lazy(() => import('./pages/AdminPage'))
 const EstimatePage = lazy(() => import('./pages/EstimatePage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const LookPage = lazy(() => import('./pages/LookPage'))
@@ -75,6 +76,7 @@ export default function App() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/look" element={<LookPage />} />
         <Route path="/settings/app" element={<DevicePage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

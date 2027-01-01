@@ -223,6 +223,8 @@ export default function AuthPage({ step }) {
     )
   }
   if (step === 'more') return <Frame><SignIn routing="hash" withSignUp fallbackRedirectUrl={BASE} signUpFallbackRedirectUrl={BASE} appearance={clerkLook} /></Frame>
+  // Someone invited who already has an account only needs to sign in.
+  if (step === 'new' && new URLSearchParams(window.location.search).get('__clerk_status') === 'sign_in') return <Navigate to="/auth" replace />
   if (step === 'new') return <Frame><SignUp routing="hash" fallbackRedirectUrl={BASE} signInUrl={`${BASE}auth`} appearance={clerkLook} /></Frame>
   return <Frame><SignInForm /></Frame>
 }

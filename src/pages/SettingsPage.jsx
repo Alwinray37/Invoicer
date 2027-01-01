@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import { api } from '../../convex/_generated/api'
@@ -23,7 +24,7 @@ function Part({ title, about, children }) {
 }
 
 export default function SettingsPage() {
-  const { settings, can_email } = useBook()
+  const { settings, can_email, is_admin } = useBook()
   const saveSettings = useMutation(api.account.saveSettings)
   const { busy, error, save } = useSave()
   const [form, setForm] = useState({ ...settings, hourly_rate: settings.hourly_rate ? String(settings.hourly_rate) : '' })
@@ -81,7 +82,10 @@ export default function SettingsPage() {
           <Check label="Tell me when a client opens an invoice" {...box('notify_opened')} />
         </div>
       </Part>
-      <SignOutButton className="btn-secondary self-start" />
+      <div className="flex flex-wrap gap-2">
+        {is_admin && <Link to="/admin" className="btn-secondary">Admin</Link>}
+        <SignOutButton className="btn-secondary" />
+      </div>
       <LegalLinks />
     </form>
   )
