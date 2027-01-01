@@ -92,7 +92,7 @@ export function paymentStatus(paid: number, total: number) {
 /** Recalculates an invoice's status from the payments logged against it. */
 export async function refreshStatus(ctx: MutationCtx, invoiceId: Id<"invoices">) {
   const invoice = await ctx.db.get(invoiceId);
-  if (!invoice || invoice.status === "void") return;
+  if (!invoice || invoice.status === "void" || invoice.status === "draft") return;
   const payments = await ctx.db
     .query("payments")
     .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoiceId))

@@ -1,6 +1,6 @@
 # Invoicer — Invoice & Hours Tracker
 
-A clean, minimal web app for freelancers to track work hours per job and generate PDF invoices.
+A small CRM for freelancers: clients, jobs, estimates, work hours, invoices and payments in one place.
 
 ---
 
@@ -10,10 +10,11 @@ A clean, minimal web app for freelancers to track work hours per job and generat
 |-------------|-------------------------------------|
 | Frontend    | React 18 + Vite                     |
 | Styling     | Tailwind CSS                        |
-| Routing     | React Router v6                     |
+| Routing     | React Router v7                     |
 | Auth        | Clerk                               |
 | Backend + DB| Convex                              |
 | PDF         | jsPDF + jspdf-autotable (in-browser)|
+| Email       | Resend (optional)                   |
 
 ---
 
@@ -22,33 +23,26 @@ A clean, minimal web app for freelancers to track work hours per job and generat
 ```
 convex/                       # Backend: everything here runs on Convex
 ├── schema.ts                 # Tables and indexes
+├── convex.config.ts          # Environment variables the backend can use
 ├── auth.config.ts            # Trusts sign-in tokens from Clerk
-├── jobs.ts                   # Job list, dashboard query, job settings
-├── workItems.ts              # Add, edit, delete work items
-├── invoices.ts               # Invoice page query, create, void
-├── payments.ts               # Add and edit payments
+├── account.ts                # The one query behind every list, and settings
+├── clients.ts, jobs.ts, workItems.ts, todos.ts, notes.ts
+├── estimates.ts, invoices.ts, payments.ts
+├── share.ts                  # Private links that clients open without signing in
+├── email.ts, outbox.ts       # Sending email, its limits and its record
+├── reminders.ts, crons.ts    # Daily reminders for due invoices
 ├── importSupabase.ts         # One-time import from the old database
-├── invoicer.test.ts          # Backend tests
-└── lib/
-    ├── access.ts             # Ownership checks used by every function
-    └── billing.ts            # Totals, rounding, status, validation
+├── *.test.ts                 # Backend tests
+└── lib/                      # Ownership checks, totals, validation, email layout
 scripts/
 └── import-supabase.mjs       # Reads Supabase and runs the import
+docs/
+└── clerk-code-email.html     # Sign-in code email, to paste into Clerk
 src/
-├── lib/
-│   ├── convex.js             # Convex client + error messages
-│   ├── dates.js              # Shows saved dates without shifting the day
-│   ├── generatePDF.js        # PDF invoice generation logic
-│   └── totals.js             # Job totals and invoice balance
-├── components/
-│   └── ErrorBoundary.jsx     # Shown instead of a blank page after a crash
-├── pages/
-│   ├── AuthPage.jsx          # Clerk sign in / sign up
-│   ├── JobsPage.jsx          # Job listing + create job
-│   ├── JobDashboard.jsx      # Work log + invoice list for a job
-│   ├── InvoicePage.jsx       # Invoice detail + payments + PDF export
-│   └── NotFound.jsx          # Missing job or invoice
-└── main.jsx                  # App entry, routes, auth guard
+├── main.jsx, App.jsx         # App entry, routes, auth guard
+├── components/               # Layout, forms, and the pieces pages share
+├── pages/                    # One file per screen
+└── lib/                      # Dates, money, statuses, PDFs, starter emails
 ```
 
 ---
@@ -99,7 +93,34 @@ npm run dev
 
 Visit `http://localhost:5174`
 
-### 6. Bring over old Supabase data (optional)
+### 6. Send email from the app (optional)
+
+Without this, "Send" makes a private link and opens your own mail app, and
+automatic reminders stay off. To send from Invoicer, verify a domain at
+[resend.com](https://resend.com) and set these on Convex (add `--prod` for
+production):
+
+```bash
+npx convex env set RESEND_API_KEY            # asks for the key
+npx convex env set EMAIL_FROM invoices@your-domain.com
+npx convex env set EMAIL_ACCOUNTS user_...   # Clerk user ids that may send
+npx convex env set APP_URL https://your-site.example/Invoicer
+```
+
+Anyone can sign up, so only the accounts in `EMAIL_ACCOUNTS` can send. Each is
+limited to 50 emails a day, and the app to 300. `APP_URL` is where links in emails
+point, without a slash at the end.
+
+### 7. Sign-in settings in Clerk
+
+- **Email code** and **Google** must be on, and **password** must not be required.
+  The sign-in page has no password box, so a required one stops new sign-ups at
+  an extra step.
+- To use the matching code email, paste `docs/clerk-code-email.html` into
+  Clerk's verification code template. Custom templates need a paid Clerk plan on a
+  live key and are free on a development key.
+
+### 8. Bring over old Supabase data (optional)
 
 Sign in to the new app once so Clerk creates your user. Then, with the old
 Supabase values still in `.env`:
@@ -116,7 +137,7 @@ into production.
 ### Checks
 
 ```bash
-npm test            # backend, totals and PDF tests
+npm test            # backend, sign-in, totals and PDF tests
 npm run typecheck
 npm audit           # known security problems in packages
 ```
@@ -151,38 +172,40 @@ separate from the one in development.
 
 ## User Flow
 
-```
-Sign Up / Login
-     ↓
-Jobs Dashboard  ──→  Create New Job (name, client, hourly rate, currency)
-     ↓
-Job Dashboard
-  ├── Log Work Hours  (description, date, hours → auto-calculates amount)
-  ├── View Work Log   (see invoiced vs uninvoiced items)
-  └── Create Invoice  (select items, set invoice # / dates / payment details)
-         ↓
-     Invoice Page
-       ├── View line items & totals
-       ├── Log Payments (tracks partial payments, running balance)
-       ├── Status: unpaid → partial → paid (or void)
-       └── Download PDF (branded invoice with jsPDF)
-```
+1. **Add a job** and who it's for. It starts as a lead, or active if work has begun.
+2. **Send an estimate** if they want a price first. When they accept, the job
+   becomes active at that price, with a draft invoice for half if you like.
+3. **Log work** as you do it. Hours are priced at the job's rate.
+4. **Bill it.** Today shows what is ready to bill. A new invoice includes all of a
+   job's unbilled work, and stays a draft until you send it.
+5. **Send it** with a private link the client can open without an account.
+6. **Log payments** as they arrive, in full or in part, and send reminders for the rest.
 
 ---
 
 ## Data Model
 
-Invoicer stores four business objects in Convex. Every document also gets an `_id`
+The main records are described below. `convex/schema.ts` has every field. Every document also gets an `_id`
 and a `_creationTime` from Convex. Dates are `YYYY-MM-DD` strings, and optional
 text is saved as an empty string.
 
 ```
 Clerk user
-└── jobs
+├── settings                  one row: business details, defaults, reminders
+├── clients
+├── todos                     on a job, or on their own
+├── activity                  notes, and what was sent, opened or paid
+├── emails                    every email the app tried to send
+└── jobs                      linked to a client
     ├── work_items
+    ├── estimates
     └── invoices
         └── payments
 ```
+
+Fields added after the first version are optional, so older and imported records
+keep working. When the app opens, `account.prepare` gives jobs without a client
+record one, matched by name.
 
 ### User
 
@@ -200,6 +223,10 @@ invoice amounts.
 |---|---|---|
 | `owner` | string | Clerk identity of the user who owns the job. |
 | `name` | string | Job or project name. Required. |
+| `client_id` | id | The job's client. The `client_*` fields below are a copy of it. |
+| `status` | string | `lead`, `quoted`, `active`, `done` or `archived`. Missing means `active`. |
+| `due_date`, `done_date` | string | Optional. |
+| `estimate_amount`, `estimate_hours` | number | The agreed price and hours. Optional. |
 | `client_name` | string | Client or company name. Optional. |
 | `client_email` | string | Client contact email. Optional. |
 | `client_address` | string | Client billing address. Optional. |
@@ -243,7 +270,9 @@ the information needed to generate a PDF invoice.
 | `due_date` | string | Payment due date. Optional. |
 | `total_hours` | number | Total hours from its work items; `null` for flat-fee invoices. |
 | `total_amount` | number | Total amount due. |
-| `status` | string | `unpaid`, `partial`, `paid`, or `void`. Starts as `unpaid`. |
+| `status` | string | `draft`, `unpaid`, `partial`, `paid`, or `void`. |
+| `share_token` | string | The secret in the client's private link. Missing until one is made. |
+| `sent_at` | number | When it was last sent. |
 | `notes` | string | Additional invoice or payment-term notes. Optional. |
 | `payable_to` | string | Name or business that should receive payment. |
 | `payable_details` | string | Payment instructions, such as bank or account details. Optional. |
@@ -278,6 +307,9 @@ The invoice status is derived from the sum of its payments:
 - One job can contain many work items and many invoices.
 - One invoice can contain many work items and many payments.
 - A work item belongs to one job and is linked to at most one invoice.
+- Two functions work without signing in: `share.get` and `share.opened`. They need
+  the secret from a private link and only return what is printed on that invoice
+  or estimate.
 - The checks in `convex/lib/access.ts` scope all reads and writes to the
   signed-in user's jobs and their related records.
 
@@ -286,10 +318,9 @@ The invoice status is derived from the sum of its payments:
 ## Extending the App
 
 Ideas for next steps:
-- **Edit job settings** (rate, client details)
 - **Invoice templates** (logo upload, brand color)
-- **Email invoice** via a Convex action + Resend
 - **Recurring jobs / retainer** billing
 - **Export CSV** of all work items
 - **Dark mode** toggle
+- **Online card payments** from the private link
 - **Multiple rates** per job (different task types)

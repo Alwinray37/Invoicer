@@ -4,17 +4,20 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Syne"', 'sans-serif'],
-        body: ['"DM Sans"', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'monospace'],
+        display: ['Syne', '"Trebuchet MS"', 'sans-serif'],
+        body: ['"DM Sans"', '"Helvetica Neue"', 'Arial', 'sans-serif'],
       },
       colors: {
         ink: '#0e0e0e',
-        paper: '#f5f2eb',
-        accent: '#c8f04a',
-        muted: '#8a8a7a',
-        border: '#d8d4c8',
-        card: '#faf8f3',
+        paper: '#eef0ea', // page background
+        card: '#ffffff',
+        accent: '#c8f04a', // mostly means "money you can bill"
+        muted: '#565a4e',
+        border: '#d9dccf',
+        field: '#b9beac', // borders of inputs and buttons
+        wait: '#939c84', // money that has been billed but not paid
+        soft: '#e4e8da',
+        danger: '#a8281c',
       },
     },
   },

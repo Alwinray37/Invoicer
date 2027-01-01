@@ -1,186 +1,163 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useClerk } from '@clerk/react'
-import { useMutation, useQuery } from 'convex/react'
-import { api } from '../../convex/_generated/api'
-import { errorMessage } from '../lib/convex'
+import { Link, useSearchParams } from 'react-router-dom'
+import JobForm from '../components/JobForm'
+import { Legend, MoneyBar, PageHead, Pick, Search, Tag } from '../components/ui'
+import { dayLabel, daysBetween, plural } from '../lib/dates'
+import { money, totalText } from '../lib/money'
+import { agoText, byDue, JOB_STATUSES } from '../lib/status'
+import { useBook } from '../lib/useBook'
 
-const CURRENCIES = ['USD','EUR','GBP','CAD','AUD','JPY']
-const BILLING_TYPES = [
-  { value: 'hourly', label: 'Hourly' },
-  { value: 'flat', label: 'Flat fee' },
-]
+const LANES = ['lead', 'quoted', 'active', 'done']
+const QUIET = 7 // days without an answer before a quote stands out
+
+/** The two short texts under a job: its money, and what is happening with it. */
+export function jobSummary(job, { today, todos }) {
+  const { money: m, currency, estimate } = job
+  const next = todos.filter(t => t.job_id === job._id && t.due_date).sort(byDue)[0]
+  if (job.status === 'lead' || job.status === 'quoted') {
+    const price = estimate?.total_amount ?? m.price
+    const sent = job.status === 'quoted' && estimate?.sent_at
+    return {
+      amount: price ? money(price, currency) : 'No price yet',
+      note: sent ? `Sent ${agoText(sent, today)}` : next ? `To do ${dayLabel(next.due_date, today)}` : `Added ${agoText(job._creationTime, today)}`,
+      hot: Boolean(sent) && daysBetween(sent, today) > QUIET,
+    }
+  }
+  const amount = m.ready > 0 ? `${money(m.ready, currency)} to bill`
+    : m.awaiting > 0 ? `${money(m.awaiting, currency)} owed`
+    : m.paid > 0 ? 'Paid in full' : 'Nothing billed yet'
+  if (job.status === 'done') return { amount, note: job.done_date ? `Finished ${dayLabel(job.done_date, today)}` : 'Finished' }
+  return {
+    amount,
+    note: job.due_date ? `Due ${dayLabel(job.due_date, today)}` : 'Ongoing',
+    hot: job.status === 'active' && Boolean(job.due_date) && job.due_date < today,
+  }
+}
+
+function laneSummary(status, jobs) {
+  const sum = key => totalText(jobs.map(j => [j.money[key], j.currency]))
+  if (status === 'lead') return 'Someone has asked about work'
+  if (status === 'quoted') {
+    const quoted = jobs.map(j => [j.estimate?.total_amount ?? j.money.price, j.currency]).filter(([price]) => price)
+    return quoted.length ? `${totalText(quoted)} waiting on an answer` : 'Waiting on an answer'
+  }
+  if (status === 'active') return `${sum('ready')} ready to bill`
+  return jobs.some(j => j.money.awaiting) ? `${sum('awaiting')} still owed` : 'Finished work'
+}
+
+function JobCard({ job, book }) {
+  const { amount, note, hot } = jobSummary(job, book)
+  return (
+    <article className="relative bg-white rounded-xl p-4 flex flex-col gap-2.5">
+      <div>
+        {/* The link covers the whole card, so anywhere on it opens the job. */}
+        <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]"><Link to={`/jobs/${job._id}`} className="link after:absolute after:inset-0 after:rounded-xl">{job.name}</Link></h3>
+        <p className="text-sm text-muted">{job.client_name || 'No client'}</p>
+      </div>
+      {(job.status === 'active' || job.status === 'done') && <MoneyBar money={job.money} height={10} />}
+      <div className="flex flex-wrap justify-between gap-x-2.5 gap-y-1 text-sm">
+        <strong className="font-semibold">{amount}</strong>
+        <span className={hot ? 'text-danger font-semibold' : 'text-muted'}>{note}</span>
+      </div>
+    </article>
+  )
+}
 
 export default function JobsPage() {
-  const { signOut } = useClerk()
-  const navigate = useNavigate()
-  // Live query: undefined while loading, then updates itself after any change.
-  const jobs = useQuery(api.jobs.list)
-  const createJobMutation = useMutation(api.jobs.create)
-  const [showModal, setShowModal] = useState(false)
-  const [form, setForm] = useState({
-    name: '', client_name: '', client_email: '',
-    client_address: '', billing_type: 'hourly', hourly_rate: '', currency: 'USD'
-  })
-
-  const emptyForm = {
-    name: '',
-    client_name: '',
-    client_email: '',
-    client_address: '',
-    billing_type: 'hourly',
-    hourly_rate: '',
-    currency: 'USD',
+  const book = useBook()
+  const { jobs, clients, settings, today } = book
+  const [params, setParams] = useSearchParams()
+  const [search, setSearch] = useState('')
+  const [client, setClient] = useState('')
+  const [lane, setLane] = useState('active')
+  const [adding, setAdding] = useState(false)
+  const list = params.get('view') === 'list'
+  const archived = params.get('show') === 'archived'
+  const setParam = (key, value) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
   }
 
-  function getBillingType(job) {
-    return job.billing_type === 'flat' ? 'flat' : 'hourly'
-  }
-
-  function getRateLabel(job) {
-    const price = Number(job.hourly_rate || 0)
-    if (price <= 0) return 'No rate set'
-    return getBillingType(job) === 'flat'
-      ? `${job.currency} ${price.toFixed(2)} flat`
-      : `${job.currency} ${price.toFixed(2)}/hr`
-  }
-
-  async function createJob(e) {
-    e.preventDefault()
-    try {
-      await createJobMutation({ ...form, hourly_rate: parseFloat(form.hourly_rate) || 0 })
-    } catch (err) {
-      alert('Error creating job: ' + errorMessage(err))
-      return
-    }
-
-    setShowModal(false)
-    setForm(emptyForm)
-  }
+  const words = search.trim().toLowerCase()
+  const shown = jobs.filter(job =>
+    (job.status === 'archived') === archived &&
+    (!client || job.client_id === client) &&
+    (!words || `${job.name} ${job.client_name}`.toLowerCase().includes(words)))
+  const inLane = status => shown.filter(job => job.status === status)
+  const viewButton = (label, on) => (
+    <button type="button" aria-pressed={list === on} onClick={() => setParam('view', on ? 'list' : '')} className={`min-h-[44px] px-4 rounded-lg font-semibold ${list === on ? 'bg-ink text-white' : ''}`}>{label}</button>
+  )
+  const sum = key => totalText(shown.map(j => [j.money[key], j.currency]), settings.currency)
 
   return (
-    <div className="min-h-screen bg-paper">
-      {/* Nav */}
-      <nav className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-ink rounded-md flex items-center justify-center">
-              <div className="w-2.5 h-2.5 bg-accent rounded-sm" />
-            </div>
-            <span className="font-display font-bold tracking-tight">Invoicer</span>
-          </div>
-          <button onClick={() => signOut()} className="btn-ghost text-xs">Sign out</button>
-        </div>
-      </nav>
+    <>
+      <PageHead title="Jobs"><button type="button" onClick={() => setAdding(true)} className="btn-primary">New job</button></PageHead>
+      <div className="flex flex-wrap items-center gap-2">
+        <Search label="Search jobs or clients" value={search} onChange={setSearch} />
+        <Pick label="Client" value={client} onChange={setClient} options={[['', 'All clients'], ...clients.map(c => [c._id, c.name])]} className="flex-1 md:flex-none md:w-[170px]" />
+        <Pick label="Archive" value={archived ? 'archived' : ''} onChange={v => setParam('show', v)} options={[['', 'Current jobs'], ['archived', 'Archived jobs']]} className="flex-1 md:flex-none md:w-[160px]" />
+        {!archived && <div className="hidden md:flex gap-0.5 bg-white rounded-[10px] ml-auto">{viewButton('Board', false)}{viewButton('List', true)}</div>}
+      </div>
 
-      <main className="max-w-5xl mx-auto px-6 py-12">
-        {/* Header */}
-        <div className="flex items-end justify-between mb-10 animate-fade-up">
-          <div>
-            <p className="text-xs font-mono text-muted uppercase tracking-widest mb-1">Your workspace</p>
-            <h1 className="font-display text-3xl font-bold text-ink">Jobs</h1>
-          </div>
-          <button onClick={() => setShowModal(true)} className="btn-primary">
-            + New Job
-          </button>
-        </div>
+      {shown.length === 0 && (
+        <p className="card text-muted">{jobs.length === 0 ? 'No jobs yet. Add the first one to get started.' : archived ? 'No archived jobs here.' : 'No jobs match. Try a different search or client.'}</p>
+      )}
 
-        {/* Grid */}
-        {jobs === undefined ? (
-          <div className="flex justify-center py-20">
-            <div className="w-5 h-5 border-2 border-ink border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : jobs.length === 0 ? (
-          // Empty state shown before the user has created any billable jobs.
-          <div className="text-center py-24 animate-fade-up-delay-1">
-            <div className="w-12 h-12 bg-accent rounded-xl mx-auto mb-4 flex items-center justify-center">
-              <span className="text-xl">📋</span>
-            </div>
-            <h2 className="font-display font-semibold text-lg mb-1">No jobs yet</h2>
-            <p className="text-muted text-sm">Create your first job to start tracking billable work.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {jobs.map((job, i) => (
-              <button
-                key={job._id}
-                // Each card opens that job's dashboard for work logs and invoices.
-                onClick={() => navigate(`/jobs/${job._id}`)}
-                className="card text-left hover:border-ink hover:shadow-sm transition-all duration-200 group animate-fade-up"
-                style={{ animationDelay: `${i * 0.05}s` }}
-              >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-9 h-9 bg-ink rounded-lg flex items-center justify-center text-accent font-display font-bold text-sm">
-                    {job.name.charAt(0).toUpperCase()}
-                  </div>
-                  <span className="text-xs font-mono text-muted">{job.currency}</span>
-                </div>
-                <h3 className="font-display font-semibold text-base mb-0.5 group-hover:text-ink">{job.name}</h3>
-                {job.client_name && <p className="text-sm text-muted truncate">{job.client_name}</p>}
-                <div className="mt-3 pt-3 border-t border-border">
-                  <span className="text-xs font-mono text-muted">
-                    {getRateLabel(job)}
-                  </span>
-                </div>
-              </button>
+      {/* On a phone: one lane at a time. */}
+      {!archived && shown.length > 0 && (
+        <div className="md:hidden flex flex-col gap-3">
+          <div className="grid grid-cols-4 gap-1.5">
+            {['active', 'quoted', 'lead', 'done'].map(status => (
+              <button key={status} type="button" aria-pressed={lane === status} onClick={() => setLane(status)} className={`${lane === status ? 'btn-primary' : 'btn-secondary'} !px-1 text-sm`}>{JOB_STATUSES[status]} {inLane(status).length}</button>
             ))}
           </div>
-        )}
-      </main>
-
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-ink/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 animate-fade-up shadow-xl">
-            <h2 className="font-display font-bold text-lg mb-5">New Job</h2>
-            <form onSubmit={createJob} className="space-y-4">
-              <div>
-                <label className="label">Job Name *</label>
-                <input className="input" placeholder="Website Redesign" required
-                  value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="label">Billing Type</label>
-                  <select className="input" value={form.billing_type} onChange={e => setForm({...form, billing_type: e.target.value})}>
-                    {BILLING_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="label">{form.billing_type === 'flat' ? 'Flat Price' : 'Hourly Rate'}</label>
-                  <input className="input" type="number" min="0" step="0.01" placeholder="0.00"
-                    value={form.hourly_rate} onChange={e => setForm({...form, hourly_rate: e.target.value})} />
-                </div>
-                <div>
-                  <label className="label">Currency</label>
-                  <select className="input" value={form.currency} onChange={e => setForm({...form, currency: e.target.value})}>
-                    {CURRENCIES.map(c => <option key={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="label">Client Name</label>
-                <input className="input" placeholder="Acme Corp"
-                  value={form.client_name} onChange={e => setForm({...form, client_name: e.target.value})} />
-              </div>
-              <div>
-                <label className="label">Client Email</label>
-                <input className="input" type="email" placeholder="client@example.com"
-                  value={form.client_email} onChange={e => setForm({...form, client_email: e.target.value})} />
-              </div>
-              <div>
-                <label className="label">Client Address</label>
-                <textarea className="input resize-none" rows={2} placeholder="123 Main St..."
-                  value={form.client_address} onChange={e => setForm({...form, client_address: e.target.value})} />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="btn-secondary flex-1">Cancel</button>
-                <button type="submit" className="btn-primary flex-1">Create Job</button>
-              </div>
-            </form>
-          </div>
+          {inLane(lane).map(job => <JobCard key={job._id} job={job} book={book} />)}
+          {inLane(lane).length === 0 && <p className="text-muted">Nothing here right now.</p>}
         </div>
       )}
-    </div>
+      {archived && <div className="md:hidden flex flex-col gap-3">{shown.map(job => <JobCard key={job._id} job={job} book={book} />)}</div>}
+
+      {shown.length > 0 && !list && !archived && (
+        <div className="hidden md:grid grid-cols-2 xl:grid-cols-4 gap-5 items-start">
+          {LANES.map(status => (
+            <section key={status} className="flex flex-col gap-3 min-w-0">
+              <div className="pt-3 pb-1 border-t-[3px] border-ink">
+                <div className="flex justify-between items-baseline"><h2 className="text-lg">{JOB_STATUSES[status]}</h2><span className="font-semibold">{inLane(status).length}</span></div>
+                <p className="text-sm text-muted">{laneSummary(status, inLane(status))}</p>
+              </div>
+              {inLane(status).map(job => <JobCard key={job._id} job={job} book={book} />)}
+            </section>
+          ))}
+        </div>
+      )}
+
+      {shown.length > 0 && (list || archived) && (
+        <section className="card hidden md:flex flex-col gap-4">
+          <Legend />
+          <div className="overflow-x-auto -mx-2.5">
+            <table className="table min-w-[820px]">
+              <thead><tr><th className="w-[26%]">Job</th><th>Status</th><th className="w-[24%]">Progress</th><th className="num">Ready to bill</th><th className="num">Owed</th><th className="num">Due</th></tr></thead>
+              <tbody>
+                {shown.map(job => (
+                  <tr key={job._id}>
+                    <th scope="row"><Link to={`/jobs/${job._id}`} className="link">{job.name}</Link><span className="block text-sm font-normal text-muted">{job.client_name}</span></th>
+                    <td><Tag>{JOB_STATUSES[job.status]}</Tag></td>
+                    <td>{job.status === 'lead' || job.status === 'quoted' ? jobSummary(job, book).amount : <div className="pt-1.5"><MoneyBar money={job.money} /></div>}</td>
+                    <td className="num">{money(job.money.ready, job.currency)}</td>
+                    <td className="num">{money(job.money.awaiting, job.currency)}</td>
+                    <td className="num">{job.status === 'done' ? 'Finished' : job.due_date ? dayLabel(job.due_date, today) : job.status === 'active' ? 'Ongoing' : 'Not set'}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr><th scope="row" colSpan={3}>{plural(shown.length, 'job')}</th><td className="num">{sum('ready')}</td><td className="num">{sum('awaiting')}</td><td /></tr></tfoot>
+            </table>
+          </div>
+        </section>
+      )}
+      {shown.length > 0 && !list && !archived && <Legend />}
+      {adding && <JobForm onClose={() => setAdding(false)} />}
+    </>
   )
 }

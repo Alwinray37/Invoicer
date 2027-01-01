@@ -4,74 +4,133 @@
 
 @layer base {
   body {
-    @apply bg-paper text-ink font-body;
-    font-feature-settings: 'liga' 1, 'kern' 1;
+    @apply bg-paper text-ink font-body text-[15px] leading-[1.45];
+    /* Syne's own numerals sit below the line, and money must line up. */
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
-  h1, h2, h3, h4, h5 {
-    @apply font-display;
+  h1 {
+    @apply font-display font-bold text-[26px] md:text-4xl leading-[1.15] tracking-[-0.01em];
+    overflow-wrap: anywhere;
+  }
+
+  h2 {
+    @apply font-display font-bold text-xl leading-tight;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid #5a7a00;
+    outline-offset: 2px;
   }
 }
 
 @layer components {
+  .btn-primary,
+  .btn-secondary {
+    @apply inline-flex items-center justify-center min-h-[44px] rounded-[10px] text-[15px]
+           whitespace-nowrap transition-colors duration-150 disabled:opacity-50 disabled:cursor-default;
+  }
+
   .btn-primary {
-    @apply bg-ink text-paper font-display font-semibold px-5 py-2.5 rounded-lg 
-           hover:bg-accent hover:text-ink transition-all duration-200 text-sm tracking-wide;
+    @apply bg-ink text-white font-semibold px-[18px] enabled:hover:bg-[#33372b];
+  }
+
+  a.btn-primary {
+    @apply hover:bg-[#33372b];
   }
 
   .btn-secondary {
-    @apply bg-transparent text-ink font-display font-medium px-5 py-2.5 rounded-lg 
-           border border-border hover:border-ink transition-all duration-200 text-sm;
+    @apply bg-white text-ink font-medium px-4 border border-field hover:border-ink;
   }
 
-  .btn-ghost {
-    @apply bg-transparent text-muted font-body text-sm px-3 py-2 rounded-md
-           hover:text-ink hover:bg-border/40 transition-all duration-150;
+  /* A link inside text, or a button that should read like one. */
+  .link {
+    @apply text-ink underline decoration-[#9aa08c] underline-offset-[3px] hover:decoration-ink;
   }
 
   .card {
-    @apply bg-card border border-border rounded-xl p-6;
+    @apply bg-card rounded-[14px] p-4 md:p-6;
   }
 
   .input {
-    @apply bg-white border border-border rounded-lg px-3 py-2.5 text-sm font-body
-           text-ink placeholder:text-muted focus:outline-none focus:border-ink
-           transition-colors duration-150 w-full;
+    @apply bg-white border border-field rounded-lg px-3 py-2.5 text-ink w-full min-h-[44px]
+           placeholder:text-[#6f7466];
+    font-size: 16px; /* anything smaller makes iPhones zoom in */
+  }
+
+  @screen md {
+    .input {
+      font-size: 15px;
+    }
   }
 
   .label {
-    @apply block text-xs font-display font-semibold text-muted uppercase tracking-widest mb-1.5;
+    @apply block text-sm font-semibold mb-1.5;
   }
 
   .tag {
-    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono;
+    @apply inline-block px-2.5 py-[3px] rounded-md border text-[13px] leading-[18px] font-semibold whitespace-nowrap;
   }
 
-  .tag-unpaid  { @apply bg-red-100 text-red-700; }
-  .tag-partial { @apply bg-yellow-100 text-yellow-700; }
-  .tag-paid    { @apply bg-green-100 text-green-700; }
-  .tag-void    { @apply bg-zinc-200 text-zinc-700; }
+  .money {
+    @apply font-semibold leading-[1.05] tracking-[-0.035em];
+    overflow-wrap: anywhere;
+  }
+
+  .table {
+    @apply w-full;
+    border-spacing: 0;
+    border-collapse: separate;
+  }
+
+  .table th,
+  .table td {
+    @apply px-2.5 py-3 text-left align-top border-b border-border;
+  }
+
+  .table thead th {
+    @apply pt-0 pb-2.5 text-sm font-medium text-muted border-field;
+  }
+
+  .table tbody th {
+    @apply font-semibold;
+  }
+
+  .table tbody tr:last-child > * {
+    @apply border-b-0;
+  }
+
+  .table tfoot > tr > * {
+    @apply font-semibold border-b-0 border-t border-field;
+  }
+
+  .table .num {
+    @apply text-right;
+  }
+
+  dialog {
+    @apply m-auto w-full max-w-[520px] max-h-[92dvh] rounded-2xl bg-white p-5 md:p-8 text-ink;
+  }
+
+  dialog::backdrop {
+    background: rgb(14 14 14 / 0.45);
+  }
+
+  /* On a phone, forms rise from the bottom, where thumbs are. */
+  @media (max-width: 767px) {
+    dialog {
+      @apply mb-0 max-w-none rounded-b-none;
+    }
+  }
 }
 
-/* Subtle grain texture */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.4;
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+    animation-duration: 1s !important;
+  }
 }
-
-/* Animations */
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.animate-fade-up {
-  animation: fadeUp 0.35s ease both;
-}
-.animate-fade-up-delay-1 { animation: fadeUp 0.35s ease 0.05s both; }
-.animate-fade-up-delay-2 { animation: fadeUp 0.35s ease 0.10s both; }
-.animate-fade-up-delay-3 { animation: fadeUp 0.35s ease 0.15s both; }

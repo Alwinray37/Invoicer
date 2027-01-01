@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
+import { crmCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
 
 const modules = import.meta.glob("./**/*.ts");
 const ISSUER = "https://test.clerk.accounts.dev";
@@ -173,18 +174,47 @@ test("the Supabase import keeps links and order, and runs only once", async () =
     clerkUserId: "user_ray",
     jobs: [
       { id: "j1", name: "Old", ...blankJob, billing_type: null, hourly_rate: 20, currency: null },
-      { id: "j2", name: "New", ...blankJob, billing_type: "flat" as const, hourly_rate: 0, currency: "EUR" },
+      {
+        id: "j2",
+        name: "New",
+        ...blankJob,
+        billing_type: "flat" as const,
+        hourly_rate: 0,
+        currency: "EUR",
+      },
     ],
     invoices: [
       {
-        id: "i1", job_id: "j1", invoice_number: "7", issued_date: "2026-01-05", due_date: null,
-        total_hours: 2, total_amount: 40, status: "partial" as const, notes: null,
-        payable_to: "Ray", payable_details: null,
+        id: "i1",
+        job_id: "j1",
+        invoice_number: "7",
+        issued_date: "2026-01-05",
+        due_date: null,
+        total_hours: 2,
+        total_amount: 40,
+        status: "partial" as const,
+        notes: null,
+        payable_to: "Ray",
+        payable_details: null,
       },
     ],
     work_items: [
-      { job_id: "j1", description: "Billed", date: "2026-01-01", hours: 2, amount: null, invoice_id: "i1" },
-      { job_id: "j1", description: "Open", date: "2026-01-02", hours: 1, amount: 20, invoice_id: null },
+      {
+        job_id: "j1",
+        description: "Billed",
+        date: "2026-01-01",
+        hours: 2,
+        amount: null,
+        invoice_id: "i1",
+      },
+      {
+        job_id: "j1",
+        description: "Open",
+        date: "2026-01-02",
+        hours: 1,
+        amount: 20,
+        invoice_id: null,
+      },
     ],
     payments: [{ invoice_id: "i1", amount: 10, date: "2026-01-06", note: null }],
   };
@@ -325,7 +355,9 @@ test("oversized text is refused everywhere it can be typed", async () => {
 test("a job needs a real currency code", async () => {
   const { ray } = setup();
   for (const currency of ["", "usd", "DOLLARS", "<b>"]) {
-    await expect(ray.mutation(api.jobs.create, { ...newJob, currency })).rejects.toThrow("currency");
+    await expect(ray.mutation(api.jobs.create, { ...newJob, currency })).rejects.toThrow(
+      "currency",
+    );
   }
 });
 
@@ -339,12 +371,12 @@ test("impossible numbers and dates are refused", async () => {
   for (const date of ["", "2026-02-30", "12/01/2026", "2026-1-1"]) {
     await expect(ray.mutation(api.workItems.add, { ...item, date })).rejects.toThrow("date");
   }
-  await expect(
-    ray.mutation(api.workItems.add, { ...item, description: "  " }),
-  ).rejects.toThrow("description");
-  await expect(
-    ray.mutation(api.jobs.create, { ...newJob, hourly_rate: -1 }),
-  ).rejects.toThrow("rate");
+  await expect(ray.mutation(api.workItems.add, { ...item, description: "  " })).rejects.toThrow(
+    "description",
+  );
+  await expect(ray.mutation(api.jobs.create, { ...newJob, hourly_rate: -1 })).rejects.toThrow(
+    "rate",
+  );
 });
 
 test("every public function refuses a visitor who is not signed in", async () => {
@@ -367,10 +399,18 @@ test("every public function refuses a visitor who is not signed in", async () =>
     "workItems.add": () => t.mutation(api.workItems.add, { jobId, ...item }),
     "workItems.update": () => t.mutation(api.workItems.update, { itemId: a, ...item }),
     "workItems.remove": () => t.mutation(api.workItems.remove, { itemId: a }),
+    ...crmCalls(t, await setupCrm(ray)),
+    "account.overview": () => t.query(api.account.overview),
+    "account.prepare": () => t.mutation(api.account.prepare),
+    "account.saveSettings": () => t.mutation(api.account.saveSettings, settings),
+    "clients.create": () => t.mutation(api.clients.create, newClient),
   };
   for (const [name, call] of Object.entries(calls)) {
     await expect(call(), name).rejects.toThrow("sign in");
   }
+
+  // These two are what a client's link opens. crm.test.ts checks what they show.
+  const forClients = ["share.get", "share.opened"];
 
   // A new public function has to be added to the list above.
   const isPublic = (fn: unknown) => Boolean((fn as { isPublic?: boolean })?.isPublic);
@@ -382,5 +422,5 @@ test("every public function refuses a visitor who is not signed in", async () =>
       if (isPublic(fn)) found.push(`${path.slice(2, -3)}.${name}`);
     }
   }
-  expect(found.sort()).toEqual(Object.keys(calls).sort());
+  expect(found.sort()).toEqual([...Object.keys(calls), ...forClients].sort());
 });
