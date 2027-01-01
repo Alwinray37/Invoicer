@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { eraseSome } from "./lib/erase";
 import schema from "./schema";
-import { newClient, settings, setupCrm } from "./testHelpers.test-util";
+import { adminCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
 
 const modules = import.meta.glob("./**/*.ts");
 const ISSUER = "https://test.clerk.accounts.dev";
@@ -78,18 +78,6 @@ function setup() {
   return { t, ray: as("user_ray"), sam: as("user_sam") };
 }
 type User = ReturnType<typeof setup>["ray"];
-
-/** Every public function on the admin page. */
-const adminCalls = (user: Pick<User, "query" | "action">): Record<string, () => Promise<unknown>> => ({
-  health: () => user.query(api.admin.health, { since: 0 }),
-  users: () => user.action(api.admin.users, { search: "", offset: 0 }),
-  activity: () => user.action(api.admin.activity, { since: 0 }),
-  invitations: () => user.action(api.admin.invitations, {}),
-  invite: () => user.action(api.admin.invite, { email: "new@shop.example", send: true }),
-  cancelInvitation: () => user.action(api.admin.cancelInvitation, { id: "inv_1" }),
-  setSuspended: () => user.action(api.admin.setSuspended, { id: "user_sam", suspended: true }),
-  removeUser: () => user.action(api.admin.removeUser, { id: "user_sam" }),
-});
 
 describe("who gets in", () => {
   test("the list above covers every public function in admin.ts", async () => {
