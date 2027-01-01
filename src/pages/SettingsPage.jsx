@@ -9,6 +9,7 @@ import { parseMoney } from '../lib/money'
 import { termsText } from '../lib/status'
 import { useBook } from '../lib/useBook'
 import { useSave } from '../lib/useSave'
+import { LegalLinks } from './LegalPage'
 
 function Part({ title, about, children }) {
   return (
@@ -81,6 +82,7 @@ export default function SettingsPage() {
         </div>
       </Part>
       <SignOutButton className="btn-secondary self-start" />
+      <LegalLinks />
     </form>
   )
 }
