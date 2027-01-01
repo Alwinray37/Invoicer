@@ -425,6 +425,28 @@ describe("links clients open", () => {
     return { t, ray, other, crm, link, token: link.split("/").pop()! };
   }
 
+  test("the link for a flat-price job never carries hours or rates", async () => {
+    const { t, ray, crm, token } = await shared();
+    const { jobId } = crm;
+    await ray.mutation(api.jobs.updateSettings, { jobId, billing_type: "flat", hourly_rate: 95 });
+    const hidden = { total_hours: null, items: [{ description: "Design", date: "2026-12-21", hours: 0, amount: 190 }] };
+    const sent = await t.query(api.share.get, { token });
+    expect(sent).toMatchObject(hidden);
+    expect(sent!.items[0]).not.toHaveProperty("rate");
+
+    // A void invoice shows its own copy of the work.
+    await ray.mutation(api.invoices.markSent, { invoiceId: crm.draftId, kind: "invoice" });
+    await ray.mutation(api.invoices.voidInvoice, { invoiceId: crm.draftId });
+    const voided = await t.query(api.share.get, { token });
+    expect(voided).toMatchObject({ status: "void", ...hidden });
+    expect(voided!.items[0]).not.toHaveProperty("rate");
+
+    const estimate = await ray.action(api.share.link, { kind: "estimate", id: crm.estimateId });
+    const page = (await t.query(api.share.get, { token: estimate.split("/").pop()! }))!;
+    expect(page.total_hours).toBeNull();
+    expect(page.items.every((item) => item.hours === 0 && !("rate" in item))).toBe(true);
+  });
+
   test("show the invoice and nothing else about the account", async () => {
     const { t, ray, crm, link, token } = await shared();
     expect(token).toMatch(/^[0-9a-f]{64}$/);

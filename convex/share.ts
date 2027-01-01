@@ -100,6 +100,8 @@ export const get = query({
         .withIndex("by_invoice_id_and_date", (q) => q.eq("invoice_id", invoice._id))
         .collect();
       const paid = sum(payments.map((p) => p.amount));
+      // The page doesn't show hours on a flat price, so they must not be sent.
+      const flat = job.billing_type === "flat";
       const nothingDue = invoice.status === "void" || paid >= invoice.total_amount;
       return {
         ...common,
@@ -109,16 +111,16 @@ export const get = query({
         issued_date: invoice.issued_date,
         due_date: invoice.due_date,
         sent_at: invoice.sent_at ?? null,
-        total_hours: invoice.total_hours,
+        total_hours: flat ? null : invoice.total_hours,
         total_amount: invoice.total_amount,
         paid,
         notes: invoice.notes,
         items: items.map(({ description, date, hours, amount, rate }) => ({
           description,
           date,
-          hours,
+          hours: flat ? 0 : hours,
           amount,
-          rate,
+          rate: flat ? undefined : rate,
         })),
         from: {
           name: invoice.payable_to || settings.business_name,
