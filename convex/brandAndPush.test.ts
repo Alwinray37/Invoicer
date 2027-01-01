@@ -238,6 +238,27 @@ describe("notifications", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test("stop while an account is suspended, and start again when it is restored", async () => {
+    const sent = mockPush();
+    const { t, ray } = setup();
+    const { draftId, jobId } = await setupCrm(ray);
+    await ray.mutation(api.push.addDevice, device);
+    await ray.mutation(api.todos.add, { jobId, text: "Call", due_date: today });
+    const owner = `${ISSUER}|user_ray`;
+    const link = await ray.action(api.share.link, { kind: "invoice", id: draftId });
+
+    await t.mutation(internal.admin.saveSuspended, { owner, suspended: true });
+    await t.mutation(internal.push.morning, { today });
+    await t.mutation(api.share.opened, { token: link.split("/").pop()! });
+    await flush(t);
+    expect(sent).toEqual([]);
+
+    await t.mutation(internal.admin.saveSuspended, { owner, suspended: false });
+    await t.mutation(internal.push.morning, { today });
+    await flush(t);
+    expect(sent.map((s) => s.message.title)).toEqual(["Today"]);
+  });
+
   test("a device belongs to whoever signed in on it last", async () => {
     const { ray, other } = setup();
     await ray.mutation(api.push.addDevice, device);

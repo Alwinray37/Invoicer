@@ -13,6 +13,7 @@ import {
 import { requireOwner } from "./lib/access";
 import { isOpen, jobInvoices, ownedJobs } from "./lib/book";
 import { findSettings, patchSettings } from "./lib/defaults";
+import { isSuspended } from "./lib/suspended";
 
 const MAX_DEVICES = 10; // for each account
 
@@ -216,8 +217,12 @@ export const morningFor = internalMutation({
 export const targets = internalQuery({
   args: { owner: v.string() },
   returns: v.array(v.object({ endpoint: v.string(), p256dh: v.string(), auth: v.string() })),
-  handler: async (ctx, { owner }) =>
-    (await devicesOf(ctx, owner)).map(({ endpoint, p256dh, auth }) => ({ endpoint, p256dh, auth })),
+  handler: async (ctx, { owner }) => {
+    // Everything that is sent passes here, so this stops all of it.
+    if (await isSuspended(ctx, owner)) return [];
+    const devices = await devicesOf(ctx, owner);
+    return devices.map(({ endpoint, p256dh, auth }) => ({ endpoint, p256dh, auth }));
+  },
 });
 
 /** The browser maker says this device no longer wants notifications. */

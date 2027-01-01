@@ -211,6 +211,9 @@ export default defineSchema({
     .index("by_owner", ["owner"])
     .index("by_endpoint", ["endpoint"]),
 
+  // One row per suspended account, so that nothing automatic is sent for it.
+  suspensions: defineTable({ owner: v.string() }).index("by_owner", ["owner"]),
+
   // Every email the app tried to send. Also what the daily limits count.
   emails: defineTable({
     owner: v.string(),
