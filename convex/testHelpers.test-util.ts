@@ -137,3 +137,17 @@ export function crmCalls(user: Pick<Session, "query" | "mutation" | "action">, c
   };
   return calls;
 }
+
+/** Every public function on the admin page. */
+export const adminCalls = (
+  user: Pick<Session, "query" | "action">,
+): Record<string, () => Promise<unknown>> => ({
+  health: () => user.query(api.admin.health, { since: 0 }),
+  users: () => user.action(api.admin.users, { search: "", offset: 0 }),
+  activity: () => user.action(api.admin.activity, { since: 0 }),
+  invitations: () => user.action(api.admin.invitations, {}),
+  invite: () => user.action(api.admin.invite, { email: "new@shop.example", send: true }),
+  cancelInvitation: () => user.action(api.admin.cancelInvitation, { id: "inv_1" }),
+  setSuspended: () => user.action(api.admin.setSuspended, { id: "user_sam", suspended: true }),
+  removeUser: () => user.action(api.admin.removeUser, { id: "user_sam" }),
+});

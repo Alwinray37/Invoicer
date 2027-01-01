@@ -29,6 +29,7 @@ convex/                       # Backend: everything here runs on Convex
 ├── clients.ts, jobs.ts, workItems.ts, todos.ts, notes.ts
 ├── estimates.ts, invoices.ts, payments.ts
 ├── share.ts                  # Private links that clients open without signing in
+├── admin.ts                  # The admin page: accounts, invitations, counts
 ├── email.ts, outbox.ts       # Sending email, its limits and its record
 ├── reminders.ts, crons.ts    # Daily reminders for due invoices
 ├── importSupabase.ts         # One-time import from the old database
@@ -113,9 +114,9 @@ point, without a slash at the end.
 
 ### 7. Sign-in settings in Clerk
 
-- Sign-up is **invite-only**. To let someone in, open **Users > Invitations** in
-  the Clerk dashboard and invite their email address. They open an account from the
-  link in that email, then sign in on the site.
+- Sign-up is **invite-only**. To let someone in, use **Invite someone** on the
+  admin page (below). The link opens the sign-up page on the site. You can also
+  invite from **Users > Invitations** in the Clerk dashboard.
 - To open sign-up to everyone later, set the access mode to **Open** and bring back
   `signUpIfMissing` in `src/pages/AuthPage.jsx`. Clerk refuses it while sign-up is
   invite-only.
@@ -129,7 +130,31 @@ point, without a slash at the end.
 The privacy policy and terms are in `src/pages/LegalPage.jsx`. Update them in the
 same change whenever the app stores something new or sends data to another service.
 
-### 8. Bring over old Supabase data (optional)
+### 8. Turn on the admin page
+
+`/admin` lists accounts and lets you invite, suspend or delete them. Only the
+accounts you name can open it, with their normal sign-in. Copy your user ID
+(**Users**) and secret key (**API keys**) from Clerk, then set both on Convex:
+
+```bash
+npx convex env set ADMIN_ACCOUNTS user_... --prod   # commas between several
+npx convex env set CLERK_SECRET_KEY --prod          # asks for the key
+```
+
+Without `--prod` they are set for development. Never put the secret key in `.env`
+or in GitHub: it can change any account.
+
+An admin never gets what people save: the server only returns account details,
+open invitations and email counts, and a test checks that. It doesn't stop someone
+with access to the Convex dashboard, who can read the whole database.
+
+Suspend people here, not in the Clerk dashboard. Both block sign-in, but only this
+page also stops their automatic emails.
+
+Deleting an account also erases its records. A new table has to be added to
+`convex/lib/erase.ts`, and a test fails until it is.
+
+### 9. Bring over old Supabase data (optional)
 
 Sign in to the new app once so Clerk creates your user. Then, with the old
 Supabase values still in `.env`:

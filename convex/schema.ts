@@ -170,6 +170,7 @@ export default defineSchema({
     count: v.optional(v.number()),
     last_at: v.optional(v.number()),
   })
+    .index("by_owner", ["owner"])
     .index("by_job_id", ["job_id"])
     .index("by_client_id", ["client_id"])
     .index("by_invoice_id_and_kind", ["invoice_id", "kind"])
@@ -192,6 +193,9 @@ export default defineSchema({
     remind_weekly: v.boolean(),
     notify_opened: v.boolean(),
   }).index("by_owner", ["owner"]),
+
+  // One row per suspended account, so that nothing automatic is sent for it.
+  suspensions: defineTable({ owner: v.string() }).index("by_owner", ["owner"]),
 
   // Every email the app tried to send. Also what the daily limits count.
   emails: defineTable({

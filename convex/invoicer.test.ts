@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import { crmCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
+import { adminCalls, crmCalls, newClient, settings, setupCrm } from "./testHelpers.test-util";
 
 const modules = import.meta.glob("./**/*.ts");
 const ISSUER = "https://test.clerk.accounts.dev";
@@ -400,6 +400,9 @@ test("every public function refuses a visitor who is not signed in", async () =>
     "workItems.update": () => t.mutation(api.workItems.update, { itemId: a, ...item }),
     "workItems.remove": () => t.mutation(api.workItems.remove, { itemId: a }),
     ...crmCalls(t, await setupCrm(ray)),
+    ...Object.fromEntries(
+      Object.entries(adminCalls(t)).map(([name, call]) => [`admin.${name}`, call]),
+    ),
     "account.overview": () => t.query(api.account.overview),
     "account.prepare": () => t.mutation(api.account.prepare),
     "account.saveSettings": () => t.mutation(api.account.saveSettings, settings),

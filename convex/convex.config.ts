@@ -11,6 +11,10 @@ const app = defineApp({
     RESEND_API_KEY: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()), // an address on a domain verified in Resend
     EMAIL_ACCOUNTS: v.optional(v.string()), // Clerk user ids allowed to send, or "*"
+    // The admin page. Optional: without ADMIN_ACCOUNTS nobody can open it, and
+    // without the key it can't list or invite people.
+    ADMIN_ACCOUNTS: v.optional(v.string()), // Clerk user ids
+    CLERK_SECRET_KEY: v.optional(v.string()),
     // Where the site lives, for links in emails. No trailing slash.
     APP_URL: v.optional(v.string()),
   },

@@ -9,6 +9,7 @@
  */
 
 import type * as account from "../account.js";
+import type * as admin from "../admin.js";
 import type * as clients from "../clients.js";
 import type * as crons from "../crons.js";
 import type * as email from "../email.js";
@@ -18,15 +19,19 @@ import type * as invoices from "../invoices.js";
 import type * as jobs from "../jobs.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_activity from "../lib/activity.js";
+import type * as lib_admin from "../lib/admin.js";
 import type * as lib_billing from "../lib/billing.js";
 import type * as lib_book from "../lib/book.js";
 import type * as lib_canSendEmail from "../lib/canSendEmail.js";
+import type * as lib_clerk from "../lib/clerk.js";
 import type * as lib_clients from "../lib/clients.js";
 import type * as lib_defaults from "../lib/defaults.js";
 import type * as lib_emailTemplate from "../lib/emailTemplate.js";
+import type * as lib_erase from "../lib/erase.js";
 import type * as lib_issue from "../lib/issue.js";
 import type * as lib_owned from "../lib/owned.js";
 import type * as lib_share from "../lib/share.js";
+import type * as lib_suspended from "../lib/suspended.js";
 import type * as lib_text from "../lib/text.js";
 import type * as notes from "../notes.js";
 import type * as outbox from "../outbox.js";
@@ -44,6 +49,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   account: typeof account;
+  admin: typeof admin;
   clients: typeof clients;
   crons: typeof crons;
   email: typeof email;
@@ -53,15 +59,19 @@ declare const fullApi: ApiFromModules<{
   jobs: typeof jobs;
   "lib/access": typeof lib_access;
   "lib/activity": typeof lib_activity;
+  "lib/admin": typeof lib_admin;
   "lib/billing": typeof lib_billing;
   "lib/book": typeof lib_book;
   "lib/canSendEmail": typeof lib_canSendEmail;
+  "lib/clerk": typeof lib_clerk;
   "lib/clients": typeof lib_clients;
   "lib/defaults": typeof lib_defaults;
   "lib/emailTemplate": typeof lib_emailTemplate;
+  "lib/erase": typeof lib_erase;
   "lib/issue": typeof lib_issue;
   "lib/owned": typeof lib_owned;
   "lib/share": typeof lib_share;
+  "lib/suspended": typeof lib_suspended;
   "lib/text": typeof lib_text;
   notes: typeof notes;
   outbox: typeof outbox;
