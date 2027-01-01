@@ -137,7 +137,7 @@ function Logo({ onColor }) {
         <button type="button" disabled={busy} className="btn-secondary" onClick={() => file.current.click()}>{busy ? 'Saving…' : look.logo_url ? 'Change logo' : 'Add your logo'}</button>
         {look.logo_url && <button type="button" disabled={busy} className="link" onClick={() => save(() => removeLogo())}>Remove</button>}
       </div>
-      {!look.logo_url && <p className="text-sm text-muted">Shown on invoices, estimates and emails. A wide picture with a clear background looks best.</p>}
+      <p className="text-sm text-muted">{look.logo_url ? 'Changing or removing it also takes it out of emails you have already sent.' : 'Shown on invoices, estimates and emails. A wide picture with a clear background looks best.'}</p>
       {colors.length > 0 && (
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-sm font-semibold">Colors from your logo</span>

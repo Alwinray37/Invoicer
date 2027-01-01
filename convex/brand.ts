@@ -31,7 +31,12 @@ export const saveLogo = action({
       throw new ConvexError("That picture can't be used as a logo.");
     }
     const logo = await ctx.storage.store(new Blob([png], { type: "image/png" }));
-    await ctx.runMutation(internal.brand.setLogo, { logo });
+    try {
+      await ctx.runMutation(internal.brand.setLogo, { logo });
+    } catch (error) {
+      await ctx.storage.delete(logo); // or it would stay public with no owner
+      throw error;
+    }
     return null;
   },
 });

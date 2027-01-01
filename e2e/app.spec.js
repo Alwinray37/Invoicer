@@ -32,6 +32,23 @@ test('turn notifications on, choose what for, and off again', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible()
 })
 
+test('signing out quiets this device even when the server does not answer', async ({ page }) => {
+  await page.goto('/settings/app')
+  await page.getByRole('button', { name: 'Turn on notifications' }).click()
+  await expect(page.getByText('Notifications are on for this device')).toBeVisible()
+  await page.evaluate(() => {
+    return PushManager.prototype.getSubscription().then(found => {
+      const stop = found.unsubscribe
+      found.unsubscribe = () => { sessionStorage.setItem('quiet', '1'); return stop() }
+    })
+  })
+  await page.route('**/__call', route => (route.request().postDataJSON().name === 'push:removeDevice' ? undefined : route.continue()))
+  await page.getByRole('button', { name: 'Business' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).first().click()
+  await page.waitForURL('**/auth')
+  expect(await page.evaluate(() => sessionStorage.getItem('quiet'))).toBe('1')
+})
+
 test('a notification arrives and opens the right screen', async ({ page, context, ids }) => {
   await page.goto('/settings/app')
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')

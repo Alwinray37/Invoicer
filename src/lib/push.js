@@ -45,6 +45,8 @@ export async function turnOnHere(publicKey, addDevice) {
 export async function turnOffHere(removeDevice) {
   const subscription = await subscriptionHere()
   if (!subscription) return
-  await removeDevice({ endpoint: subscription.endpoint })
+  // This device first, so it goes quiet even if the server can't be told. The
+  // server forgets an address on its own once a message to it bounces.
   await subscription.unsubscribe()
+  await removeDevice({ endpoint: subscription.endpoint })
 }

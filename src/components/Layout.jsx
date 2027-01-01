@@ -24,7 +24,9 @@ export function SignOutButton({ className }) {
   const removeDevice = useMutation(api.push.removeDevice)
   async function leave() {
     // The next person on this device shouldn't get this account's notifications or colors.
-    await turnOffHere(removeDevice).catch(err => console.error(err))
+    // Without a connection the server never answers, so don't wait for it long.
+    const wait = new Promise(resolve => setTimeout(resolve, 3000))
+    await Promise.race([turnOffHere(removeDevice), wait]).catch(err => console.error(err))
     forgetLook()
     signOut()
   }

@@ -81,6 +81,32 @@ describe("look", () => {
     expect((await lookOf(ray)).logo_url).toBe("");
   });
 
+  test("a private link leaves out the hours, rates and dates the invoice hides", async () => {
+    const { t, ray } = setup();
+    const { draftId } = await setupCrm(ray);
+    const link = await ray.action(api.share.link, { kind: "invoice", id: draftId });
+    const shared = async () => (await t.query(api.share.get, { token: link.split("/").pop()! }))!;
+    const full = await shared();
+    expect(full.total_hours).toBeGreaterThan(0);
+    expect(full.items.every((i) => i.hours && i.date)).toBe(true);
+
+    await ray.mutation(api.brand.save, { look: { ...look, show_hours: false, show_dates: false } });
+    const hidden = await shared();
+    expect(hidden.total_hours).toBeNull();
+    for (const item of hidden.items) expect(item).toMatchObject({ hours: 0, date: "" });
+    expect(hidden.items.some((i) => "rate" in i)).toBe(false);
+    expect(hidden.total_amount).toBe(full.total_amount);
+
+    await ray.mutation(api.brand.save, { look });
+    await t.run(async (ctx) => {
+      const invoice = (await ctx.db.get(draftId))!;
+      await ctx.db.patch(invoice.job_id, { billing_type: "flat" });
+    });
+    const flat = await shared();
+    expect(flat.total_hours).toBeNull();
+    expect(flat.items.every((i) => i.hours === 0 && !("rate" in i) && i.date)).toBe(true);
+  });
+
   test("clients see it on their link", async () => {
     const { t, ray } = setup();
     const { draftId } = await setupCrm(ray);

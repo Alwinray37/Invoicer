@@ -81,8 +81,11 @@ export const get = query({
     const { invoice, estimate, job } = shared;
     const settings = await loadSettings(ctx, job.owner);
     const client = job.client_id ? await ctx.db.get(job.client_id) : null;
+    const look = await loadLook(ctx, job.owner);
+    // What the invoice leaves out must not travel with it either.
+    const showHours = look.show_hours && job.billing_type !== "flat";
     const common = {
-      look: await loadLook(ctx, job.owner),
+      look,
       currency: job.currency,
       billing_type: job.billing_type,
       to: {
@@ -113,16 +116,16 @@ export const get = query({
         issued_date: invoice.issued_date,
         due_date: invoice.due_date,
         sent_at: invoice.sent_at ?? null,
-        total_hours: invoice.total_hours,
+        total_hours: showHours ? invoice.total_hours : null,
         total_amount: invoice.total_amount,
         paid,
         notes: invoice.notes,
         items: items.map(({ description, date, hours, amount, rate }) => ({
           description,
-          date,
-          hours,
+          date: look.show_dates ? date : "",
+          hours: showHours ? hours : 0,
           amount,
-          rate,
+          ...(showHours && { rate }),
         })),
         from: {
           name: invoice.payable_to || settings.business_name,
